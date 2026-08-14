@@ -1,0 +1,3816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>PPL Tracker</title>
+<meta name="description" content="A premium Push-Pull-Legs workout tracker" />
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone@7/babel.min.js" crossorigin></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: {
+          bg: '#0a0a0c',
+          panel: '#131317',
+          panel2: '#18181d',
+          panel3: '#1e1e24',
+          border: '#27272e',
+          border2: '#323239',
+          ink: '#f4f4f6',
+          muted: '#9a9aa5',
+          faint: '#6b6b76',
+          push: '#ff6452',
+          pull: '#4c8dff',
+          legs: '#a76bff',
+          rest: '#6b7280',
+          good: '#34d399',
+          warn: '#fbbf24',
+          bad: '#f87171',
+        },
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        },
+        borderRadius: {
+          xl2: '1.25rem',
+        },
+        keyframes: {
+          fadeIn: { '0%': { opacity: 0, transform: 'translateY(4px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+          toastIn: { '0%': { opacity: 0, transform: 'translateY(8px) scale(0.98)' }, '100%': { opacity: 1, transform: 'translateY(0) scale(1)' } },
+          pulseSoft: { '0%,100%': { opacity: 1 }, '50%': { opacity: 0.5 } },
+          flashGreen: {
+            '0%': { backgroundColor: 'rgba(52,211,153,0.35)', boxShadow: '0 0 0 1px rgba(52,211,153,0.6)' },
+            '100%': { backgroundColor: 'rgba(52,211,153,0)', boxShadow: '0 0 0 1px rgba(52,211,153,0)' },
+          },
+        },
+        animation: {
+          fadeIn: 'fadeIn 0.25s ease-out',
+          toastIn: 'toastIn 0.2s ease-out',
+          pulseSoft: 'pulseSoft 1.4s ease-in-out infinite',
+          flashGreen: 'flashGreen 2.5s ease-out forwards',
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html, body { background-color: #0a0a0c; }
+  * { -webkit-tap-highlight-color: transparent; }
+  body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a2a31; border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background: #38383f; }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: 0.6; cursor: pointer; }
+  input[type="number"] { -moz-appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  #splash { position: fixed; inset: 0; background: #0a0a0c; display: flex; align-items: center; justify-content: center; z-index: 9999; transition: opacity 0.35s ease; }
+</style>
+</head>
+<body class="bg-bg text-ink antialiased">
+<noscript>
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#f4f4f6;font-family:sans-serif;">
+    PPL Tracker requires JavaScript to run. Please enable JavaScript in your browser and reload this page.
+  </div>
+</noscript>
+<div id="root"></div>
+<div id="splash">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+    <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#ff6452,#a76bff);"></div>
+    <div style="color:#9a9aa5;font-size:13px;letter-spacing:0.02em;">Loading your training data…</div>
+  </div>
+</div>
+<div id="fatal-error" style="display:none;position:fixed;inset:0;z-index:10000;background:#0a0a0c;color:#f4f4f6;padding:32px;font-family:ui-sans-serif,system-ui,sans-serif;overflow:auto;"></div>
+<script>
+  function pplShowFatalError(err) {
+    var el = document.getElementById('fatal-error');
+    var splash = document.getElementById('splash');
+    if (splash) splash.style.display = 'none';
+    if (!el) return;
+    el.style.display = 'block';
+    el.innerHTML =
+      '<div style="max-width:640px;margin:40px auto;">' +
+      '<h1 style="font-size:20px;font-weight:700;margin-bottom:8px;">PPL Tracker hit a loading error</h1>' +
+      '<p style="color:#9a9aa5;font-size:14px;margin-bottom:16px;line-height:1.5;">This can happen if a script failed to load (e.g. no internet connection on first load) or a browser extension blocked something. Your saved workout data in localStorage has not been touched. Try reloading the page.</p>' +
+      '<button onclick="location.reload()" style="background:#f4f4f6;color:#0a0a0c;border:none;border-radius:8px;padding:10px 16px;font-weight:600;font-size:14px;cursor:pointer;margin-bottom:16px;">Reload Page</button>' +
+      '<pre style="white-space:pre-wrap;font-size:12px;color:#6b6b76;background:#131317;border:1px solid #27272e;border-radius:8px;padding:12px;">' +
+      (err && (err.stack || err.message || String(err)) || 'Unknown error').replace(/</g, '&lt;') +
+      '</pre></div>';
+  }
+  window.addEventListener('error', function (e) { pplShowFatalError(e.error || e.message); });
+  window.addEventListener('unhandledrejection', function (e) { pplShowFatalError(e.reason); });
+</script>
+<script type="text/babel" data-presets="react,typescript" data-type="module">
+const { useState, useEffect, useRef, useCallback, useMemo, useContext, createContext } = React;
+
+/* =========================================================================
+   PPL TRACKER
+   A premium, fully client-side Push/Pull/Legs workout tracker.
+   Persistence: localStorage, versioned schema (see STORAGE_KEY / SCHEMA_VERSION).
+   Stack note: written in React + TypeScript syntax, transpiled in-browser via
+   Babel standalone because this sandbox has no npm registry access to run a
+   Vite build. The code is organized exactly as a normal Vite/TS/Tailwind app
+   would be (types, storage layer, contexts, components, pages) -- just kept
+   in one file instead of split across a src/ tree. It can be lifted into a
+   real Vite project unchanged (strip the <script> wrapper, split by section
+   headers below into files, `npm install`).
+   ========================================================================= */
+
+/* ---------------------------------------------------------------------- *
+ * Types (for documentation; TS types are erased at runtime by Babel)
+ * ---------------------------------------------------------------------- *
+ * type WorkoutType = 'push' | 'pull' | 'legs' | 'rest';
+ * interface SetEntry { weight: number|null; reps: number|null; updatedAt: string|null }
+ * interface Exercise { id: string; name: string; order: number; unit: 'lb'|'kg'; updatedAt: string|null; sets: SetEntry[] }
+ * interface WorkoutTemplate { type: 'push'|'pull'|'legs'; exercises: Exercise[] }
+ * interface HistoryExercise { exerciseId: string; name: string; unit: 'lb'|'kg'; sets: SetEntry[] }
+ * interface HistoryEntry { id, date, type, status:'in-progress'|'completed', startedAt, completedAt, notes, exercises: HistoryExercise[], updatedAt }
+ * interface CycleSettings { anchorDate: string; cycle: WorkoutType[]; weightUnit: 'lb'|'kg' }
+ * interface AppData { version:number; settings; workoutTemplates; workoutHistory; updatedAt }
+ * ------------------------------------------------------------------------ */
+
+/* ---------------------------------------------------------------------- *
+ * lib/id.ts
+ * ---------------------------------------------------------------------- */
+function uid() {
+  if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+  return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+/* ---------------------------------------------------------------------- *
+ * lib/date.ts -- PPL cycle math
+ * ---------------------------------------------------------------------- */
+const WORKOUT_TYPES = ['push', 'pull', 'legs', 'rest'];
+const DEFAULT_CYCLE = ['push', 'pull', 'legs', 'rest'];
+const DEFAULT_ANCHOR = '2026-08-11';
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function toISODate(d) {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+
+function parseISODate(s) {
+  const parts = String(s).split('-').map(Number);
+  const y = parts[0], m = parts[1], d = parts[2];
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function addDays(d, n) {
+  const nd = new Date(d);
+  nd.setDate(nd.getDate() + n);
+  return nd;
+}
+
+function todayISO() { return toISODate(new Date()); }
+
+function isValidCycle(cycle) {
+  return Array.isArray(cycle) && cycle.length > 0 && cycle.every(t => WORKOUT_TYPES.includes(t));
+}
+
+/** Core requirement: deterministic workout-type lookup for any date, past or future. */
+function getWorkoutType(dateStr, settings) {
+  const cycle = isValidCycle(settings && settings.cycle) ? settings.cycle : DEFAULT_CYCLE;
+  const anchorStr = (settings && settings.anchorDate) || DEFAULT_ANCHOR;
+  const anchor = parseISODate(anchorStr);
+  const date = parseISODate(dateStr);
+  const diff = Math.round((date.getTime() - anchor.getTime()) / 86400000);
+  const len = cycle.length;
+  const idx = ((diff % len) + len) % len;
+  return cycle[idx];
+}
+
+function formatLongDate(dateStr) {
+  const d = parseISODate(dateStr);
+  return d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+}
+function formatShortDate(dateStr) {
+  const d = parseISODate(dateStr);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function formatDayLabel(dateStr) {
+  const d = parseISODate(dateStr);
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+/* ---------------------------------------------------------------------- *
+ * lib/format.ts -- relative time + misc formatting
+ * ---------------------------------------------------------------------- */
+function formatRelative(iso) {
+  if (!iso) return 'Never';
+  const then = new Date(iso).getTime();
+  const now = Date.now();
+  const diffMs = Math.max(0, now - then);
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 45) return 'Just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return min + (min === 1 ? ' minute ago' : ' minutes ago');
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + (hr === 1 ? ' hour ago' : ' hours ago');
+  const day = Math.floor(hr / 24);
+  if (day === 1) return 'Yesterday';
+  if (day < 7) return day + ' days ago';
+  const d = new Date(then);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatExactTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function formatClock(date) {
+  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+function cx(...args) { return args.filter(Boolean).join(' '); }
+
+function fmtNum(n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '';
+  return String(n).replace(/\.0+$/, m => (m === '.0' ? '' : m)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+}
+
+/* ---------------------------------------------------------------------- *
+ * lib/storage.ts -- versioned localStorage persistence layer.
+ * Kept isolated behind load()/save()/sanitize() so a future backend
+ * (REST API / cloud account sync) can replace the storage calls without
+ * touching any component code -- everything above this layer only talks
+ * to AppData objects and the DataProvider actions.
+ * ---------------------------------------------------------------------- */
+const STORAGE_KEY = 'ppl-tracker:data';
+const SCHEMA_VERSION = 2; // v2 adds Progressive Overload Coach: settings.progression, per-exercise
+                          // progression config, rir/form/pain on sets, exercise notes, overloadCoach section.
+
+function makeSet(weight, reps) {
+  return { weight: weight == null ? null : weight, reps: reps == null ? null : reps, updatedAt: null, rir: null, form: null, pain: false, warmupLabel: false };
+}
+
+/** Per-exercise Progressive Overload Coach settings. Any field left null
+ *  falls back to the matching global default in settings.progression. */
+function defaultExerciseProgression() {
+  return {
+    increment: null,
+    movementType: null, // 'compound' | 'isolation'
+    targetRepLow: null,
+    repTarget: null,
+    minAcceptableReps: null,
+    successfulWorkoutsRequired: null,
+    plateauWatchThreshold: null,
+    progressionReviewThreshold: null,
+    targetRIRLow: null,
+    targetRIRHigh: null,
+    progressionMethod: null, // 'double' | 'weight' | 'rep'
+    roleOverrides: {}, // { [setIndex]: 'warmup' | 'working' | 'backoff' }
+  };
+}
+
+function defaultGlobalProgressionSettings() {
+  return {
+    repTarget: 10,
+    minAcceptableReps: 6,
+    successfulWorkoutsRequired: 1,
+    plateauWatchThreshold: 4,
+    progressionReviewThreshold: 6,
+    targetRIRLow: 0,
+    targetRIRHigh: 2,
+    increment: 5,
+    progressionMethod: 'double',
+  };
+}
+
+function sanitizeGlobalProgressionSettings(p) {
+  const base = defaultGlobalProgressionSettings();
+  if (!p || typeof p !== 'object') return base;
+  const posNum = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : fallback;
+  return {
+    repTarget: posNum(p.repTarget, base.repTarget),
+    minAcceptableReps: posNum(p.minAcceptableReps, base.minAcceptableReps),
+    successfulWorkoutsRequired: posNum(p.successfulWorkoutsRequired, base.successfulWorkoutsRequired) || 1,
+    plateauWatchThreshold: posNum(p.plateauWatchThreshold, base.plateauWatchThreshold),
+    progressionReviewThreshold: posNum(p.progressionReviewThreshold, base.progressionReviewThreshold),
+    targetRIRLow: posNum(p.targetRIRLow, base.targetRIRLow),
+    targetRIRHigh: posNum(p.targetRIRHigh, base.targetRIRHigh),
+    increment: posNum(p.increment, base.increment) || base.increment,
+    progressionMethod: ['double', 'weight', 'rep'].includes(p.progressionMethod) ? p.progressionMethod : base.progressionMethod,
+  };
+}
+
+/** Shared set-update rule: bumping a set's weight above its previous value
+ *  auto-seeds reps to 6 (a sensible starting rep target for a heavier
+ *  load), while still leaving the reps field fully editable afterward via
+ *  the reps selector -- this only sets a default, it never locks anything.
+ *  Editing reps directly, lowering weight, or clearing a field never
+ *  triggers it. Used by both the Weight Tracker table and the Workout
+ *  Session logger so the behavior is consistent everywhere a weight is
+ *  entered. */
+function applyWeightIncreaseRepDefault(prevSet, field, value, now) {
+  const next = { ...prevSet, [field]: value, updatedAt: now };
+  if (field === 'weight' && typeof value === 'number' && typeof prevSet.weight === 'number' && value > prevSet.weight) {
+    next.reps = 6;
+  }
+  return next;
+}
+
+function makeExercise(name, order) {
+  return { id: uid(), name, order, unit: 'lb', updatedAt: null, active: true, sets: [makeSet(), makeSet(), makeSet()], progression: defaultExerciseProgression() };
+}
+
+/** Builds a starter exercise pre-filled with real set data, e.g.
+ *  exerciseWithSets('Squat', 0, [[135, null], [155, null], [165, 5]]).
+ *  Missing/undefined pairs become empty sets so every exercise still has
+ *  at least 3 set slots even if some weren't logged yet. */
+function exerciseWithSets(name, order, setPairs) {
+  const sets = setPairs.map(pair => makeSet(pair && pair[0] != null ? pair[0] : null, pair && pair[1] != null ? pair[1] : null));
+  while (sets.length < 3) sets.push(makeSet());
+  return { id: uid(), name, order, unit: 'lb', updatedAt: null, active: true, sets, progression: defaultExerciseProgression() };
+}
+
+/** Starter templates seeded from the user's real Push/Pull/Leg routine.
+ *  Weights are the values they logged; reps are left blank where their
+ *  notes didn't record an exact number. "Hammer curl" was logged in mixed
+ *  units (15lb, then 12.5kg twice) -- normalized to lb (~27.5lb) here so a
+ *  single exercise doesn't mix units; adjust in Weight Tracker if that
+ *  conversion isn't quite right. */
+function defaultTemplates() {
+  return {
+    push: {
+      type: 'push',
+      exercises: [
+        exerciseWithSets('Chest press (each side)', 0, [[25, null], [35, null], [35, 5]]),
+        exerciseWithSets('Incline chest press (each side)', 1, [[20, null], [25, null], [25, null]]),
+        exerciseWithSets('Shoulder press (each side)', 2, [[15, null], [20, null], [20, null]]),
+        exerciseWithSets('Lateral Raise (optional)', 3, [[10, null], [10, null], [15, null]]),
+        exerciseWithSets('Tricep pulldown', 4, [[27.5, null], [33, null], [33, null]]),
+        exerciseWithSets('Overhead tricep', 5, [[11, null], [16.5, null], [16.5, null]]),
+        exerciseWithSets('Forearm pushdown', 6, [[33, null], [33, null], [null, null]]),
+      ],
+    },
+    pull: {
+      type: 'pull',
+      exercises: [
+        exerciseWithSets('Lat pulldown wide', 0, [[66, null], [99, null], [110, 6]]),
+        exerciseWithSets('Lat pulldown narrow', 1, [[66, null], [88, null], [88, null]]),
+        exerciseWithSets('Cable row narrow', 2, [[66, null], [99, null], [99, null]]),
+        exerciseWithSets('Reverse cable fly', 3, [[5, null], [5, null], [5, null]]),
+        exerciseWithSets('Bicep curl (each side)', 4, [[15, null], [20, null], [20, null]]),
+        exerciseWithSets('Hammer curl', 5, [[15, null], [27.5, null], [27.5, null]]),
+        exerciseWithSets('Forearm pushdown', 6, [[33, null], [33, null], [null, null]]),
+      ],
+    },
+    legs: {
+      type: 'legs',
+      exercises: [
+        exerciseWithSets('Squat', 0, [[null, null], [null, null], [null, null]]),
+        exerciseWithSets('Leg extensions', 1, [[85, null], [115, null], [130, null]]),
+        exerciseWithSets('Leg curl', 2, [[100, null], [145, null], [160, null]]),
+        exerciseWithSets('Leg press each side', 3, [[45, null], [90, null], [100, null]]),
+        exerciseWithSets('Standing calf raises (leg press)', 4, [[180, null], [180, null], [null, null]]),
+      ],
+    },
+  };
+}
+
+/* Names from the very first version of this app -- used only to detect
+ * untouched placeholder data during migration (see MIGRATION section below). */
+const LEGACY_PLACEHOLDER_NAMES = {
+  push: ['Push Exercise 1', 'Push Exercise 2', 'Push Exercise 3'],
+  pull: ['Pull Exercise 1', 'Pull Exercise 2', 'Pull Exercise 3'],
+  legs: ['Leg Exercise 1', 'Leg Exercise 2', 'Leg Exercise 3'],
+};
+
+function defaultData() {
+  return {
+    version: SCHEMA_VERSION,
+    settings: { anchorDate: DEFAULT_ANCHOR, cycle: [...DEFAULT_CYCLE], weightUnit: 'lb', progression: defaultGlobalProgressionSettings() },
+    workoutTemplates: defaultTemplates(),
+    workoutHistory: {},
+    overloadCoach: { decisions: {}, log: [] },
+    customReminders: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function makeCustomReminder(text) {
+  return { id: uid(), text: String(text).slice(0, 200), done: false, createdAt: new Date().toISOString() };
+}
+
+/** Defensive sanitize for user-typed reminders -- same never-throw pattern
+ *  as the rest of the storage layer. Drops anything malformed instead of
+ *  letting one bad entry take down the whole list. */
+function sanitizeCustomReminders(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(r => r && typeof r === 'object' && typeof r.text === 'string' && r.text.trim() !== '')
+    .map(r => ({
+      id: str(r.id, uid()),
+      text: r.text.slice(0, 200),
+      done: r.done === true,
+      createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
+    }))
+    .slice(0, 100);
+}
+
+function num(v) {
+  const n = typeof v === 'string' ? parseFloat(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
+}
+function str(v, fallback) { return typeof v === 'string' ? v : fallback; }
+
+const FORM_VALUES = ['good', 'acceptable', 'poor'];
+const ROLE_VALUES = ['warmup', 'working', 'backoff'];
+const PROGRESSION_METHODS = ['double', 'weight', 'rep'];
+
+function sanitizeSet(s) {
+  if (!s || typeof s !== 'object') return makeSet();
+  return {
+    weight: num(s.weight),
+    reps: num(s.reps),
+    updatedAt: typeof s.updatedAt === 'string' ? s.updatedAt : null,
+    rir: (typeof s.rir === 'number' && Number.isFinite(s.rir) && s.rir >= 0) ? s.rir : null,
+    form: FORM_VALUES.includes(s.form) ? s.form : null,
+    pain: s.pain === true,
+    // Purely a display label ("this set is a warm-up") -- does not affect
+    // the Overload Coach engine, PR detection, or trend arrows, all of
+    // which only ever look at weight/reps and already treat a null reps
+    // value (which a warm-up-labeled set always has) as "no data yet".
+    warmupLabel: s.warmupLabel === true,
+  };
+}
+
+/** Per-exercise Progressive Overload Coach settings. Every field is an
+ *  optional override of the matching global default -- invalid or missing
+ *  values just fall back to null (meaning "use the global setting"). */
+function sanitizeExerciseProgression(p) {
+  const base = defaultExerciseProgression();
+  if (!p || typeof p !== 'object') return base;
+  const posNum = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? v : null;
+  const roleOverrides = {};
+  if (p.roleOverrides && typeof p.roleOverrides === 'object') {
+    Object.keys(p.roleOverrides).forEach(k => {
+      if (/^\d+$/.test(k) && ROLE_VALUES.includes(p.roleOverrides[k])) roleOverrides[k] = p.roleOverrides[k];
+    });
+  }
+  return {
+    increment: posNum(p.increment),
+    movementType: (p.movementType === 'compound' || p.movementType === 'isolation') ? p.movementType : null,
+    targetRepLow: posNum(p.targetRepLow),
+    repTarget: posNum(p.repTarget),
+    minAcceptableReps: posNum(p.minAcceptableReps),
+    successfulWorkoutsRequired: posNum(p.successfulWorkoutsRequired),
+    plateauWatchThreshold: posNum(p.plateauWatchThreshold),
+    progressionReviewThreshold: posNum(p.progressionReviewThreshold),
+    targetRIRLow: posNum(p.targetRIRLow),
+    targetRIRHigh: posNum(p.targetRIRHigh),
+    progressionMethod: PROGRESSION_METHODS.includes(p.progressionMethod) ? p.progressionMethod : null,
+    roleOverrides,
+  };
+}
+
+function sanitizeExercise(e, fallbackOrder) {
+  return {
+    id: str(e && e.id, uid()),
+    name: str(e && e.name, 'Exercise').slice(0, 120) || 'Exercise',
+    order: typeof (e && e.order) === 'number' ? e.order : fallbackOrder,
+    unit: e && e.unit === 'kg' ? 'kg' : 'lb',
+    updatedAt: typeof (e && e.updatedAt) === 'string' ? e.updatedAt : null,
+    // Exercise bank: an exercise removed from a workout day (e.g. skipping
+    // Squat on a given leg day) is deactivated rather than deleted, so it
+    // can be added back later without losing its sets/progression config.
+    // Missing/malformed values default to true so nothing that existed
+    // before this feature silently disappears from anyone's active list.
+    active: (e && e.active) !== false,
+    sets: Array.isArray(e && e.sets) && e.sets.length ? e.sets.map(sanitizeSet) : [makeSet(), makeSet(), makeSet()],
+    progression: sanitizeExerciseProgression(e && e.progression),
+  };
+}
+
+/** True if this template is exactly the original placeholder set
+ *  ("Push Exercise 1/2/3" etc.) with nothing ever logged against it --
+ *  i.e. the user hasn't touched it yet, so it's safe to swap in the newer
+ *  starter data seeded from their real routine. Any real edit or logged
+ *  weight/rep disqualifies the match, so nobody's actual data gets clobbered. */
+function isUntouchedLegacyTemplate(type, exercises) {
+  const names = LEGACY_PLACEHOLDER_NAMES[type];
+  if (!names || exercises.length !== names.length) return false;
+  return exercises.every((e, i) => e.name === names[i] && e.updatedAt == null && e.sets.every(s => s.weight == null && s.reps == null && s.updatedAt == null));
+}
+
+function sanitizeTemplate(type, raw, fallback) {
+  try {
+    if (!raw || !Array.isArray(raw.exercises)) return fallback;
+    const exercises = raw.exercises
+      .filter(e => e && typeof e === 'object')
+      .map((e, i) => sanitizeExercise(e, i))
+      .sort((a, b) => a.order - b.order)
+      .map((e, i) => ({ ...e, order: i }));
+    if (!exercises.length) return fallback;
+    if (isUntouchedLegacyTemplate(type, exercises)) return fallback;
+    return { type, exercises };
+  } catch (err) {
+    console.warn('Discarding corrupted template for', type, err);
+    return fallback;
+  }
+}
+
+function sanitizeHistoryEntry(date, raw) {
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    if (!WORKOUT_TYPES.includes(raw.type) || raw.type === 'rest') return null;
+    const exercises = Array.isArray(raw.exercises)
+      ? raw.exercises.filter(e => e && typeof e === 'object').map(e => ({
+          exerciseId: str(e.exerciseId, uid()),
+          name: str(e.name, 'Exercise'),
+          unit: e.unit === 'kg' ? 'kg' : 'lb',
+          sets: Array.isArray(e.sets) ? e.sets.map(sanitizeSet) : [],
+          notes: str(e.notes, ''),
+        }))
+      : [];
+    return {
+      id: str(raw.id, uid()),
+      date,
+      type: raw.type,
+      status: raw.status === 'completed' ? 'completed' : 'in-progress',
+      startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+      completedAt: typeof raw.completedAt === 'string' ? raw.completedAt : null,
+      notes: str(raw.notes, ''),
+      exercises,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+    };
+  } catch (err) {
+    console.warn('Discarding corrupted history entry for', date, err);
+    return null;
+  }
+}
+
+/** Defensive sanitize: never throws, never lets one bad record take down the app. */
+/** An earlier build of this app shipped a 7-day default cycle
+ *  (push,pull,legs,push,pull,legs,rest). The routine is actually a 4-day
+ *  cycle (push,pull,legs,rest). Anyone who already had the app open and
+ *  saved data got the old 7-day cycle written to their browser, and a
+ *  source-code change alone can't reach back into their localStorage --
+ *  so on load we detect "this looks like the untouched old default" and
+ *  transparently upgrade it. If someone has deliberately customized their
+ *  cycle to that exact 7-day sequence on purpose, this would also reset
+ *  it, but that's an acceptable trade-off for fixing everyone else automatically. */
+const LEGACY_DEFAULT_CYCLE_V0 = ['push', 'pull', 'legs', 'push', 'pull', 'legs', 'rest'];
+function isLegacyDefaultCycle(cycle) {
+  return Array.isArray(cycle) && cycle.length === LEGACY_DEFAULT_CYCLE_V0.length && cycle.every((t, i) => t === LEGACY_DEFAULT_CYCLE_V0[i]);
+}
+
+function sanitize(parsed) {
+  const base = defaultData();
+  if (!parsed || typeof parsed !== 'object') return base;
+  const out = { ...base };
+
+  try {
+    if (parsed.settings && typeof parsed.settings === 'object') {
+      let cycle = isValidCycle(parsed.settings.cycle) ? parsed.settings.cycle : base.settings.cycle;
+      if (isLegacyDefaultCycle(cycle)) cycle = base.settings.cycle;
+      out.settings = {
+        anchorDate: /^\d{4}-\d{2}-\d{2}$/.test(parsed.settings.anchorDate) ? parsed.settings.anchorDate : base.settings.anchorDate,
+        cycle,
+        weightUnit: parsed.settings.weightUnit === 'kg' ? 'kg' : 'lb',
+        progression: sanitizeGlobalProgressionSettings(parsed.settings.progression),
+      };
+    }
+  } catch (err) { console.warn('Discarding corrupted settings', err); }
+
+  try {
+    const rawOC = parsed.overloadCoach;
+    if (rawOC && typeof rawOC === 'object') {
+      const decisions = {};
+      if (rawOC.decisions && typeof rawOC.decisions === 'object') {
+        Object.keys(rawOC.decisions).forEach(exId => {
+          const d = rawOC.decisions[exId];
+          if (!d || typeof d !== 'object') return;
+          if (d.decision !== 'accepted' && d.decision !== 'dismissed') return;
+          decisions[exId] = {
+            decision: d.decision,
+            at: typeof d.at === 'string' ? d.at : new Date().toISOString(),
+            fingerprint: str(d.fingerprint, ''),
+            appliedTarget: (d.appliedTarget && typeof d.appliedTarget === 'object')
+              ? { weight: num(d.appliedTarget.weight), repLow: num(d.appliedTarget.repLow), repHigh: num(d.appliedTarget.repHigh) }
+              : null,
+          };
+        });
+      }
+      const log = Array.isArray(rawOC.log)
+        ? rawOC.log.filter(l => l && typeof l === 'object' && typeof l.exerciseId === 'string').map(l => ({
+            exerciseId: l.exerciseId,
+            exerciseName: str(l.exerciseName, 'Exercise'),
+            type: WORKOUT_TYPES.includes(l.type) ? l.type : 'push',
+            decision: l.decision === 'accepted' ? 'accepted' : 'dismissed',
+            status: str(l.status, ''),
+            reason: str(l.reason, ''),
+            at: typeof l.at === 'string' ? l.at : new Date().toISOString(),
+          })).slice(-200)
+        : [];
+      out.overloadCoach = { decisions, log };
+    }
+  } catch (err) { console.warn('Discarding corrupted overload coach data', err); }
+
+  try {
+    const rawT = parsed.workoutTemplates;
+    if (rawT && typeof rawT === 'object') {
+      out.workoutTemplates = {
+        push: sanitizeTemplate('push', rawT.push, base.workoutTemplates.push),
+        pull: sanitizeTemplate('pull', rawT.pull, base.workoutTemplates.pull),
+        legs: sanitizeTemplate('legs', rawT.legs, base.workoutTemplates.legs),
+      };
+    }
+  } catch (err) { console.warn('Discarding corrupted templates', err); }
+
+  try {
+    const rawH = parsed.workoutHistory;
+    if (rawH && typeof rawH === 'object') {
+      const hist = {};
+      Object.keys(rawH).forEach(date => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+        const entry = sanitizeHistoryEntry(date, rawH[date]);
+        if (entry) hist[date] = entry;
+      });
+      out.workoutHistory = hist;
+    }
+  } catch (err) { console.warn('Discarding corrupted history', err); }
+
+  try {
+    out.customReminders = sanitizeCustomReminders(parsed.customReminders);
+  } catch (err) { console.warn('Discarding corrupted custom reminders', err); }
+
+  out.version = SCHEMA_VERSION;
+  out.updatedAt = typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString();
+  return out;
+}
+
+function loadData() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultData();
+    const parsed = JSON.parse(raw);
+    return sanitize(parsed);
+  } catch (err) {
+    console.warn('Failed to load stored data, falling back to defaults', err);
+    return defaultData();
+  }
+}
+
+function saveData(data) {
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+/** Validates a parsed JSON blob is plausibly an AppData export before it’s allowed to replace current data. */
+function validateImport(parsed) {
+  if (!parsed || typeof parsed !== 'object') return { ok: false, reason: 'File does not contain a JSON object.' };
+  if (typeof parsed.version !== 'number') return { ok: false, reason: 'Missing version field.' };
+  if (!parsed.settings || !parsed.workoutTemplates || !parsed.workoutHistory === undefined) {
+    return { ok: false, reason: 'Missing required sections (settings, workoutTemplates, workoutHistory).' };
+  }
+  return { ok: true };
+}
+
+/* ---------------------------------------------------------------------- *
+ * lib/progress.ts -- comparison + personal-record helpers
+ * ---------------------------------------------------------------------- */
+function findPreviousEntry(history, type, beforeDate) {
+  let best = null;
+  Object.values(history).forEach(e => {
+    if (e.type !== type || e.date >= beforeDate) return;
+    if (!best || e.date > best.date) best = e;
+  });
+  return best;
+}
+
+function findPreviousEntryOnOrBefore(history, type, date, excludeId) {
+  let best = null;
+  Object.values(history).forEach(e => {
+    if (e.type !== type || e.date > date) return;
+    if (excludeId && e.id === excludeId) return;
+    if (e.date === date && excludeId == null) return;
+    if (!best || e.date > best.date) best = e;
+  });
+  return best;
+}
+
+function priorWeightsForExercise(history, type, exerciseName, beforeDate, excludeId) {
+  const out = [];
+  Object.values(history).forEach(e => {
+    if (e.type !== type) return;
+    if (e.date > beforeDate) return;
+    if (e.date === beforeDate && (!excludeId || e.id !== excludeId)) return;
+    if (excludeId && e.id === excludeId) return;
+    e.exercises.forEach(ex => {
+      if (ex.name !== exerciseName) return;
+      ex.sets.forEach(s => { if (typeof s.weight === 'number') out.push(s.weight); });
+    });
+  });
+  return out;
+}
+
+function compareTrend(curr, prev) {
+  if (typeof curr !== 'number' || typeof prev !== 'number') return 'neutral';
+  if (curr > prev) return 'up';
+  if (curr < prev) return 'down';
+  return 'neutral';
+}
+
+function isPersonalRecord(weight, priorWeights) {
+  if (typeof weight !== 'number' || !priorWeights.length) return false;
+  return weight > Math.max(...priorWeights);
+}
+
+/* ---------------------------------------------------------------------- *
+ * lib/overloadCoach.ts -- Progressive Overload Coach recommendation
+ * engine. Pure functions only: given an exercise, its workout type, the
+ * full workout history, and progression settings, deterministically
+ * derive a recommendation from real recorded data. Never mutates
+ * anything, never touches weights automatically -- callers decide what
+ * to do with the result (show it, let the user Apply or Dismiss it).
+ *
+ * RECOMMENDATION_STATUSES (see REC_META below for colors/labels):
+ *   ready | nearly | add-reps | maintain | plateau | review | reduce |
+ *   paused | more-data
+ * ---------------------------------------------------------------------- */
+function getSetRole(exercise, index) {
+  const overrides = (exercise.progression && exercise.progression.roleOverrides) || {};
+  if (overrides[index]) return overrides[index];
+  return index === 0 ? 'warmup' : 'working';
+}
+
+function resolveWorkingIndices(exercise, maxLen) {
+  const indices = [];
+  for (let i = 0; i < maxLen; i++) {
+    if (getSetRole(exercise, i) === 'working') indices.push(i);
+  }
+  return indices;
+}
+
+function effectiveProgSetting(exercise, global, key, fallback) {
+  const p = exercise.progression || {};
+  if (p[key] != null) return p[key];
+  if (global && global[key] != null) return global[key];
+  return fallback;
+}
+
+/** Build the ordered list of "comparable" completed workouts for this
+ *  exercise/type: only workouts where every configured working set has
+ *  both weight and reps recorded. Newest first. Skipped exercises,
+ *  incomplete workouts, and other workout types are always excluded. */
+function gatherComparableWorkouts(exercise, type, history) {
+  const entries = Object.values(history)
+    .filter(e => e.type === type && e.status === 'completed')
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)); // newest first
+
+  const out = [];
+  entries.forEach(entry => {
+    const match = entry.exercises.find(x => x.exerciseId === exercise.id || x.name === exercise.name);
+    if (!match) return;
+    const workingIdx = resolveWorkingIndices(exercise, match.sets.length);
+    if (!workingIdx.length) return;
+    const workingSets = workingIdx.map(i => match.sets[i]).filter(Boolean);
+    const allRecorded = workingSets.length === workingIdx.length && workingSets.every(s => typeof s.weight === 'number' && typeof s.reps === 'number');
+    if (!allRecorded) return; // incomplete / skipped that day -- not comparable
+
+    const weights = workingSets.map(s => s.weight);
+    const reps = workingSets.map(s => s.reps);
+    const allSameWeight = weights.every(w => w === weights[0]);
+    const anyPain = match.sets.some(s => s.pain === true);
+    const forms = workingSets.map(s => s.form).filter(Boolean);
+    const anyPoorForm = forms.includes('poor');
+    const formOk = !anyPoorForm; // missing form never blocks, only 'poor' does
+    const rirs = workingSets.map(s => s.rir).filter(v => typeof v === 'number');
+
+    out.push({
+      date: entry.date, weight: weights[0], allSameWeight, reps,
+      totalReps: reps.reduce((a, b) => a + b, 0), minReps: Math.min(...reps),
+      anyPain, anyPoorForm, formOk,
+      formRecorded: forms.length === workingSets.length,
+      rirRecorded: rirs.length === workingSets.length,
+      rirs, workingCount: workingIdx.length, workingIdx,
+      exerciseNotes: match.notes || '',
+    });
+  });
+  return out;
+}
+
+function isRirOk(w, low, high) {
+  if (!w.rirs.length) return true; // not recorded -- doesn't block, just lowers confidence
+  return w.rirs.every(r => r >= low && r <= high);
+}
+
+function isSuccessfulWorkout(w, repTarget, targetRIRLow, targetRIRHigh) {
+  return w.allSameWeight && w.reps.every(r => r >= repTarget) && w.formOk && !w.anyPain && isRirOk(w, targetRIRLow, targetRIRHigh);
+}
+
+function ordinalSetLabel(idx) { return 'Set ' + (idx + 1); }
+
+function joinWorkingLabels(indices) {
+  const labels = indices.map(ordinalSetLabel);
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return labels[0] + ' and ' + labels[1];
+  return labels.slice(0, -1).join(', ') + ', and ' + labels[labels.length - 1];
+}
+
+/** The core engine. Returns a full recommendation object for one exercise,
+ *  computed fresh from history every time it's called (nothing here is
+ *  cached/stale -- the moment new workout data is saved, the next call
+ *  reflects it automatically). */
+function computeExerciseRecommendation(exercise, type, history, globalSettings) {
+  const unit = exercise.unit || 'lb';
+  const repTarget = effectiveProgSetting(exercise, globalSettings, 'repTarget', 10);
+  const minAcceptable = effectiveProgSetting(exercise, globalSettings, 'minAcceptableReps', 6);
+  const successRequired = effectiveProgSetting(exercise, globalSettings, 'successfulWorkoutsRequired', 1);
+  const plateauThreshold = effectiveProgSetting(exercise, globalSettings, 'plateauWatchThreshold', 4);
+  const reviewThreshold = effectiveProgSetting(exercise, globalSettings, 'progressionReviewThreshold', 6);
+  const targetRIRLow = effectiveProgSetting(exercise, globalSettings, 'targetRIRLow', 0);
+  const targetRIRHigh = effectiveProgSetting(exercise, globalSettings, 'targetRIRHigh', 2);
+  const increment = effectiveProgSetting(exercise, globalSettings, 'increment', 5);
+  const targetRepLow = effectiveProgSetting(exercise, globalSettings, 'targetRepLow', minAcceptable);
+  const method = effectiveProgSetting(exercise, globalSettings, 'progressionMethod', 'double');
+
+  const workouts = gatherComparableWorkouts(exercise, type, history); // newest first
+  const generatedAt = new Date().toISOString();
+
+  const base = {
+    exerciseId: exercise.id, exerciseName: exercise.name, type, unit, generatedAt,
+    comparableCount: workouts.length, repTarget, minAcceptable, targetRepLow, method, increment,
+    recentWorkouts: workouts.slice(0, 3).map(w => ({ date: w.date, weight: w.weight, totalReps: w.totalReps, workingCount: w.workingCount })),
+  };
+
+  if (!workouts.length) {
+    return { ...base, status: 'more-data', confidence: 'low', currentWeight: null,
+      reason: 'No completed workouts logged yet for this exercise. Log at least 2 completed sessions with weight and reps to get a recommendation.',
+      workingSetResults: [], workoutsAtCurrentWeight: 0, progress: null, suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  const latest = workouts[0];
+  const workingLabels = joinWorkingLabels(latest.workingIdx);
+  const workingSetResults = latest.workingIdx.map((idx, i) => ({ label: ordinalSetLabel(idx), reps: latest.reps[i], weight: latest.weight }));
+
+  // Pain always wins, regardless of how good the reps looked.
+  if (latest.anyPain) {
+    return { ...base, status: 'paused', confidence: workouts.length >= 2 ? 'medium' : 'low', currentWeight: latest.weight,
+      reason: 'Progression paused because discomfort was recorded. Avoid increasing the weight until you can perform the movement comfortably.',
+      workingSetResults, workoutsAtCurrentWeight: 1, progress: null, suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  if (workouts.length < 2) {
+    return { ...base, status: 'more-data', confidence: 'low', currentWeight: latest.weight,
+      reason: 'Only one comparable completed workout is available so far. Log one more completed session to unlock a recommendation.',
+      workingSetResults, workoutsAtCurrentWeight: 1, progress: null, suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  // Streak of consecutive comparable workouts at the current (latest) weight.
+  const currentWeight = latest.weight;
+  const streakNewestFirst = [];
+  for (const w of workouts) {
+    if (w.weight === currentWeight) streakNewestFirst.push(w);
+    else break;
+  }
+  const streakOldestFirst = streakNewestFirst.slice().reverse();
+  const workoutsAtCurrentWeight = streakNewestFirst.length;
+
+  // Confidence rating.
+  const recentThree = workouts.slice(0, 3);
+  const totalsRecent = recentThree.map(w => w.totalReps);
+  const spread = totalsRecent.length ? Math.max(...totalsRecent) - Math.min(...totalsRecent) : 0;
+  const consistent = spread <= repTarget;
+  let confidence = 'low';
+  if (workouts.length >= 3 && latest.formRecorded && latest.rirRecorded && consistent) confidence = 'high';
+  else if (workouts.length >= 2) confidence = 'medium';
+
+  // Consecutive successful workouts at the END (most recent) of the current-weight streak.
+  let successStreak = 0;
+  for (const w of streakNewestFirst) {
+    if (isSuccessfulWorkout(w, repTarget, targetRIRLow, targetRIRHigh)) successStreak += 1;
+    else break;
+  }
+
+  const nextWeight = Math.round((currentWeight + increment) * 100) / 100;
+
+  if (successStreak >= successRequired) {
+    return { ...base, status: 'ready', confidence, currentWeight,
+      reason: 'You completed ' + repTarget + ' reps on ' + workingLabels + ' at ' + fmtNum(currentWeight) + unit + '. You are ready to try ' + fmtNum(nextWeight) + unit + ' next session.',
+      workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: repTarget * latest.workingCount },
+      suggestedWeight: nextWeight, suggestedRepLow: minAcceptable, suggestedRepHigh: minAcceptable + 2 };
+  }
+
+  if (successStreak >= 1 && successRequired > 1) {
+    return { ...base, status: 'nearly', confidence, currentWeight,
+      reason: 'You hit the full target of ' + repTarget + ' reps on ' + workingLabels + ' at ' + fmtNum(currentWeight) + unit + '. Repeat that result next workout to confirm the increase (' + successStreak + '/' + successRequired + ' successful workouts so far).',
+      workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: repTarget * latest.workingCount },
+      suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  const totalTarget = repTarget * latest.workingCount;
+  const totalShort = Math.max(0, totalTarget - latest.totalReps);
+  const belowMinimum = latest.minReps < minAcceptable;
+
+  // A brand-new weight gets one workout to "land" before we tell the user
+  // to add reps, flag a plateau, or consider reducing -- they just
+  // haven't adapted to it yet.
+  if (workoutsAtCurrentWeight === 1) {
+    return { ...base, status: 'maintain', confidence, currentWeight,
+      reason: 'You recently increased to ' + fmtNum(currentWeight) + unit + '. Keep this weight until ' + workingLabels + ' consistently reach the target range.',
+      workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+      suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  if (!belowMinimum && totalShort >= 1 && totalShort <= 1) {
+    return { ...base, status: 'nearly', confidence, currentWeight,
+      reason: 'You are one rep away from unlocking a weight increase on ' + exercise.name + '.',
+      workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+      suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  if (!belowMinimum) {
+    // Add Reps territory -- but check for a plateau/review situation first
+    // (stuck at this weight for a long time without improving).
+    const noImprovement = workoutsAtCurrentWeight >= plateauThreshold
+      && streakOldestFirst.every(w => w.totalReps <= streakOldestFirst[0].totalReps);
+
+    if (noImprovement && workoutsAtCurrentWeight >= reviewThreshold) {
+      return { ...base, status: 'review', confidence, currentWeight,
+        reason: 'This exercise has remained at ' + fmtNum(currentWeight) + unit + ' for ' + workoutsAtCurrentWeight + ' completed workouts, with no increase in total working-set reps. Consider reviewing your rest time, technique, available weight increments, or recovery.',
+        workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+        suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+    }
+    if (noImprovement) {
+      const repsSummary = latest.reps.join(' and ');
+      return { ...base, status: 'plateau', confidence, currentWeight,
+        reason: 'You have used ' + fmtNum(currentWeight) + unit + ' for ' + workoutsAtCurrentWeight + ' completed workouts, and your working-set reps have remained at ' + repsSummary + '. Keep the same weight and try to add one total rep. You may also benefit from a longer rest period.',
+        workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+        suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+    }
+
+    const shortfalls = latest.workingIdx.map((idx, i) => ({ idx, short: repTarget - latest.reps[i] }));
+    const laggers = shortfalls.filter(s => s.short > 0);
+    let reason;
+    if (laggers.length === 1) {
+      reason = 'Keep the same weight. Try to bring ' + ordinalSetLabel(laggers[0].idx) + ' closer to ' + repTarget + ' reps.';
+    } else {
+      reason = 'Keep the same weight and aim to add one rep to any working set.';
+    }
+    return { ...base, status: 'add-reps', confidence, currentWeight, reason,
+      workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+      suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+  }
+
+  // Below the minimum acceptable rep target.
+  const belowMinStreak = [];
+  for (const w of streakNewestFirst) {
+    if (w.minReps < minAcceptable) belowMinStreak.push(w);
+    else break;
+  }
+  if (belowMinStreak.length >= 3) {
+    return { ...base, status: 'reduce', confidence, currentWeight,
+      reason: 'You have fallen below the minimum target of ' + minAcceptable + ' reps for ' + belowMinStreak.length + ' workouts. Consider reducing the weight slightly and rebuilding with clean reps.',
+      workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+      suggestedWeight: Math.max(0, Math.round((currentWeight - increment) * 100) / 100), suggestedRepLow: minAcceptable, suggestedRepHigh: repTarget };
+  }
+
+  return { ...base, status: 'maintain', confidence, currentWeight,
+    reason: 'Your last completed session was below your minimum target of ' + minAcceptable + ' reps. Keep the same weight and focus on clean reps before pushing further.',
+    workingSetResults, workoutsAtCurrentWeight, progress: { done: latest.totalReps, target: totalTarget },
+    suggestedWeight: null, suggestedRepLow: null, suggestedRepHigh: null };
+}
+
+/** Fingerprint of "what data produced this recommendation" -- changes
+ *  whenever new relevant workout data is saved, so a dismissed
+ *  recommendation only reappears once something actually changed. */
+function recommendationFingerprint(rec) {
+  return [rec.status, rec.currentWeight, rec.comparableCount, rec.workoutsAtCurrentWeight, rec.progress ? rec.progress.done : ''].join('|');
+}
+
+const REC_META = {
+  ready: { label: 'Ready to Increase', text: 'text-good', bg: 'bg-good/10', border: 'border-good/30', dot: 'bg-good' },
+  nearly: { label: 'Nearly Ready', text: 'text-good', bg: 'bg-good/5', border: 'border-good/20', dot: 'bg-good/70' },
+  'add-reps': { label: 'Add Reps', text: 'text-pull', bg: 'bg-pull/10', border: 'border-pull/30', dot: 'bg-pull' },
+  maintain: { label: 'Maintain', text: 'text-muted', bg: 'bg-panel3', border: 'border-border2', dot: 'bg-faint' },
+  plateau: { label: 'Plateau Watch', text: 'text-warn', bg: 'bg-warn/10', border: 'border-warn/30', dot: 'bg-warn' },
+  review: { label: 'Progression Review', text: 'text-orange-400', bg: 'bg-orange-400/10', border: 'border-orange-400/30', dot: 'bg-orange-400' },
+  reduce: { label: 'Reduce and Rebuild', text: 'text-bad', bg: 'bg-bad/10', border: 'border-bad/25', dot: 'bg-bad/80' },
+  paused: { label: 'Progression Paused', text: 'text-faint', bg: 'bg-panel3', border: 'border-border2', dot: 'bg-faint' },
+  'more-data': { label: 'More Data Needed', text: 'text-legs', bg: 'bg-legs/10', border: 'border-legs/30', dot: 'bg-legs' },
+};
+
+const CONFIDENCE_META = {
+  high: { label: 'High confidence', text: 'text-good' },
+  medium: { label: 'Medium confidence', text: 'text-warn' },
+  low: { label: 'Low confidence', text: 'text-faint' },
+};
+
+/* ---------------------------------------------------------------------- *
+ * lib/download.ts -- tiny browser download / file-read helpers
+ * ---------------------------------------------------------------------- */
+function downloadJSON(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
+
+/* ---------------------------------------------------------------------- *
+ * context/ToastContext.tsx
+ * ---------------------------------------------------------------------- */
+const ToastContext = createContext(null);
+
+function ToastProvider({ children }) {
+  const [toasts, setToasts] = useState([]);
+  const idRef = useRef(0);
+
+  const dismiss = useCallback((id) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  const push = useCallback((message, opts) => {
+    const id = ++idRef.current;
+    const kind = (opts && opts.kind) || 'default';
+    setToasts(prev => [...prev, { id, message, kind }]);
+    setTimeout(() => dismiss(id), (opts && opts.duration) || 3400);
+  }, [dismiss]);
+
+  const value = useMemo(() => ({ push, dismiss }), [push, dismiss]);
+
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      <div className="fixed z-[200] bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 md:left-auto md:right-6 md:translate-x-0 flex flex-col gap-2 items-center md:items-end w-[calc(100%-2rem)] max-w-sm pointer-events-none">
+        {toasts.map(t => (
+          <div
+            key={t.id}
+            role="status"
+            className={cx(
+              'pointer-events-auto animate-toastIn w-full rounded-xl2 border px-4 py-3 shadow-lg backdrop-blur text-sm font-medium flex items-center gap-2',
+              t.kind === 'success' && 'bg-good/10 border-good/30 text-good',
+              t.kind === 'error' && 'bg-bad/10 border-bad/30 text-bad',
+              t.kind === 'default' && 'bg-panel3 border-border2 text-ink'
+            )}
+          >
+            <span className="truncate">{t.message}</span>
+          </div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+function useToast() {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error('useToast must be used within ToastProvider');
+  return ctx;
+}
+
+/* ---------------------------------------------------------------------- *
+ * context/ConfirmContext.tsx -- promise-based confirmation dialogs
+ * ---------------------------------------------------------------------- */
+const ConfirmContext = createContext(null);
+
+function ConfirmProvider({ children }) {
+  const [state, setState] = useState(null);
+
+  const confirm = useCallback((opts) => {
+    const options = typeof opts === 'string' ? { message: opts } : (opts || {});
+    return new Promise((resolve) => {
+      setState({ ...options, resolve });
+    });
+  }, []);
+
+  const close = (result) => {
+    if (state && state.resolve) state.resolve(result);
+    setState(null);
+  };
+
+  return (
+    <ConfirmContext.Provider value={confirm}>
+      {children}
+      {state && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 animate-fadeIn" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(false); }}>
+          <div className="w-full max-w-sm rounded-xl2 border border-border2 bg-panel2 p-5 shadow-2xl animate-fadeIn" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+            <h2 id="confirm-title" className="text-base font-semibold text-ink">{state.title || 'Are you sure?'}</h2>
+            {state.message && <p className="mt-2 text-sm text-muted leading-relaxed">{state.message}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => close(false)}
+                className="rounded-lg px-3.5 py-2 text-sm font-medium text-muted hover:text-ink hover:bg-panel3 transition-colors"
+              >
+                {state.cancelLabel || 'Cancel'}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => close(true)}
+                className={cx(
+                  'rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors',
+                  state.danger ? 'bg-bad text-white hover:bg-bad/85' : 'bg-ink text-bg hover:bg-white'
+                )}
+              >
+                {state.confirmLabel || 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ConfirmContext.Provider>
+  );
+}
+
+function useConfirm() {
+  const ctx = useContext(ConfirmContext);
+  if (!ctx) throw new Error('useConfirm must be used within ConfirmProvider');
+  return ctx;
+}
+
+/* ---------------------------------------------------------------------- *
+ * context/DataContext.tsx -- single source of truth + autosave + actions
+ * ---------------------------------------------------------------------- */
+const DataContext = createContext(null);
+
+function DataProvider({ children }) {
+  const [data, setData] = useState(null);            // null while loading
+  const [saveStatus, setSaveStatus] = useState('idle'); // idle | saving | saved
+  const [lastSavedAt, setLastSavedAt] = useState(null);
+  const saveTimer = useRef(null);
+  const savedBadgeTimer = useRef(null);
+  const hydrated = useRef(false);
+
+  // Initial load
+  useEffect(() => {
+    const loaded = loadData();
+    setData(loaded);
+    hydrated.current = true;
+  }, []);
+
+  // Autosave (debounced) whenever data changes after initial hydration
+  useEffect(() => {
+    if (!hydrated.current || data === null) return;
+    setSaveStatus('saving');
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      try {
+        saveData(data);
+        setLastSavedAt(new Date());
+        setSaveStatus('saved');
+      } catch (err) {
+        console.error('Autosave failed', err);
+        setSaveStatus('idle');
+      }
+    }, 350);
+    return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
+  }, [data]);
+
+  const update = useCallback((updater) => {
+    setData(prev => {
+      const base = prev || defaultData();
+      const next = typeof updater === 'function' ? updater(base) : updater;
+      return { ...next, updatedAt: new Date().toISOString() };
+    });
+  }, []);
+
+  /* ---- settings ---- */
+  const setSettings = useCallback((partial) => {
+    update(d => ({ ...d, settings: { ...d.settings, ...partial } }));
+  }, [update]);
+
+  /* ---- template CRUD ---- */
+  const mutateTemplate = useCallback((type, fn) => {
+    update(d => ({
+      ...d,
+      workoutTemplates: {
+        ...d.workoutTemplates,
+        [type]: fn(d.workoutTemplates[type]),
+      },
+    }));
+  }, [update]);
+
+  const replaceTemplateExercises = useCallback((type, exercises) => {
+    mutateTemplate(type, (tpl) => ({ ...tpl, exercises: exercises.map((e, i) => ({ ...e, order: i })) }));
+  }, [mutateTemplate]);
+
+  const updateSetValue = useCallback((type, exerciseId, setIndex, field, value) => {
+    const now = new Date().toISOString();
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        const sets = ex.sets.slice();
+        const prevSet = sets[setIndex] || makeSet();
+        sets[setIndex] = applyWeightIncreaseRepDefault(prevSet, field, value, now);
+        return { ...ex, sets, updatedAt: now };
+      }),
+    }));
+  }, [mutateTemplate]);
+
+  const clearSet = useCallback((type, exerciseId, setIndex) => {
+    const now = new Date().toISOString();
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        const sets = ex.sets.slice();
+        sets[setIndex] = { weight: null, reps: null, updatedAt: now, rir: null, form: null, pain: false, warmupLabel: false };
+        return { ...ex, sets, updatedAt: now };
+      }),
+    }));
+  }, [mutateTemplate]);
+
+  /* ---- history CRUD ---- */
+  const upsertHistoryEntry = useCallback((entry) => {
+    update(d => ({ ...d, workoutHistory: { ...d.workoutHistory, [entry.date]: entry } }));
+  }, [update]);
+
+  const deleteHistoryEntry = useCallback((date) => {
+    update(d => {
+      const hist = { ...d.workoutHistory };
+      delete hist[date];
+      return { ...d, workoutHistory: hist };
+    });
+  }, [update]);
+
+  /** Push a completed/saved session’s numbers back onto the live template so
+   *  it always reflects "most recently used" weights, per spec. Matches by
+   *  exerciseId; exercises removed from the template since the session
+   *  started are simply skipped. */
+  const propagateToTemplate = useCallback((type, sessionExercises) => {
+    const now = new Date().toISOString();
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.map(ex => {
+        const match = sessionExercises.find(se => se.exerciseId === ex.id);
+        if (!match) return ex;
+        const hasAny = match.sets.some(s => s.weight != null || s.reps != null);
+        if (!hasAny) return ex;
+        return { ...ex, sets: match.sets.map(s => ({ weight: s.weight, reps: s.reps, updatedAt: now })), updatedAt: now };
+      }),
+    }));
+  }, [mutateTemplate]);
+
+  /* ---- Progressive Overload Coach ---- */
+  const setGlobalProgressionSettings = useCallback((partial) => {
+    update(d => ({ ...d, settings: { ...d.settings, progression: { ...d.settings.progression, ...partial } } }));
+  }, [update]);
+
+  const setExerciseProgression = useCallback((type, exerciseId, partial) => {
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.map(ex => ex.id === exerciseId
+        ? { ...ex, progression: { ...(ex.progression || defaultExerciseProgression()), ...partial } }
+        : ex),
+    }));
+  }, [mutateTemplate]);
+
+  /* ---- exercise bank ---- */
+  /** Deactivating (rather than deleting) parks an exercise in the bank --
+   *  it keeps its id, sets, unit, and progression config untouched, just
+   *  stops showing up in the day's active list, Start Workout, Overload
+   *  Coach, and Dashboard reminders/recommendations until reactivated. */
+  const setExerciseActive = useCallback((type, exerciseId, active) => {
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.map(ex => ex.id === exerciseId ? { ...ex, active } : ex),
+    }));
+  }, [mutateTemplate]);
+
+  /** Permanent delete for a banked exercise -- separate from the Edit
+   *  Exercises draft-save flow so it can be done straight from the Bank
+   *  view without entering edit mode. Past history entries are untouched. */
+  const deleteExercise = useCallback((type, exerciseId) => {
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.filter(ex => ex.id !== exerciseId).map((ex, i) => ({ ...ex, order: i })),
+    }));
+  }, [mutateTemplate]);
+
+  const setExerciseSetRole = useCallback((type, exerciseId, setIndex, role) => {
+    mutateTemplate(type, (tpl) => ({
+      ...tpl,
+      exercises: tpl.exercises.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        const prog = ex.progression || defaultExerciseProgression();
+        const roleOverrides = { ...(prog.roleOverrides || {}) };
+        const defaultRole = setIndex === 0 ? 'warmup' : 'working';
+        if (role === defaultRole) delete roleOverrides[setIndex]; else roleOverrides[setIndex] = role;
+        return { ...ex, progression: { ...prog, roleOverrides } };
+      }),
+    }));
+  }, [mutateTemplate]);
+
+  /** Accept or dismiss a recommendation. Accepting stores a pre-fill target
+   *  for the exercise's *next* session only -- it never touches any
+   *  already-completed workout. Both actions are logged (kept forever, up
+   *  to 200 entries) so past recommendations and what happened to them
+   *  stay visible, and a dismissed recommendation is fingerprinted so it
+   *  won't reappear until new workout data or settings actually change it. */
+  const recordDecision = useCallback((rec, decision) => {
+    const now = new Date().toISOString();
+    const fingerprint = recommendationFingerprint(rec);
+    update(d => {
+      const decisions = { ...d.overloadCoach.decisions };
+      decisions[rec.exerciseId] = {
+        decision,
+        at: now,
+        fingerprint,
+        appliedTarget: decision === 'accepted' && rec.suggestedWeight != null
+          ? { weight: rec.suggestedWeight, repLow: rec.suggestedRepLow, repHigh: rec.suggestedRepHigh }
+          : null,
+      };
+      const log = [...d.overloadCoach.log, {
+        exerciseId: rec.exerciseId, exerciseName: rec.exerciseName, type: rec.type,
+        decision, status: rec.status, reason: rec.reason, at: now,
+      }].slice(-200);
+      return { ...d, overloadCoach: { decisions, log } };
+    });
+  }, [update]);
+
+  const clearAppliedTarget = useCallback((exerciseId) => {
+    update(d => {
+      const decisions = { ...d.overloadCoach.decisions };
+      if (decisions[exerciseId]) decisions[exerciseId] = { ...decisions[exerciseId], appliedTarget: null };
+      return { ...d, overloadCoach: { ...d.overloadCoach, decisions } };
+    });
+  }, [update]);
+
+  /* ---- custom (user-typed) reminders ---- */
+  const addCustomReminder = useCallback((text) => {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return;
+    update(d => ({ ...d, customReminders: [...(d.customReminders || []), makeCustomReminder(trimmed)] }));
+  }, [update]);
+
+  const removeCustomReminder = useCallback((id) => {
+    update(d => ({ ...d, customReminders: (d.customReminders || []).filter(r => r.id !== id) }));
+  }, [update]);
+
+  const toggleCustomReminder = useCallback((id) => {
+    update(d => ({
+      ...d,
+      customReminders: (d.customReminders || []).map(r => r.id === id ? { ...r, done: !r.done } : r),
+    }));
+  }, [update]);
+
+  const value = useMemo(() => ({
+    data, setData, update,
+    saveStatus, lastSavedAt,
+    setSettings,
+    mutateTemplate, replaceTemplateExercises, updateSetValue, clearSet,
+    upsertHistoryEntry, deleteHistoryEntry, propagateToTemplate,
+    setGlobalProgressionSettings, setExerciseProgression, setExerciseSetRole, recordDecision, clearAppliedTarget,
+    addCustomReminder, removeCustomReminder, toggleCustomReminder,
+    setExerciseActive, deleteExercise,
+  }), [data, saveStatus, lastSavedAt, update, setSettings, mutateTemplate, replaceTemplateExercises, updateSetValue, clearSet, upsertHistoryEntry, deleteHistoryEntry, propagateToTemplate, setGlobalProgressionSettings, setExerciseProgression, setExerciseSetRole, recordDecision, clearAppliedTarget, addCustomReminder, removeCustomReminder, toggleCustomReminder, setExerciseActive, deleteExercise]);
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+}
+
+function useData() {
+  const ctx = useContext(DataContext);
+  if (!ctx) throw new Error('useData must be used within DataProvider');
+  return ctx;
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/icons.tsx -- small inline icon set (no external icon lib
+ * needed, keeps the app dependency-free besides React/Tailwind/Babel).
+ * ---------------------------------------------------------------------- */
+function Icon({ children, size = 18, className = '' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+const IconHome = (p) => <Icon {...p}><path d="M3 11.5 12 4l9 7.5" /><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9" /></Icon>;
+const IconDumbbell = (p) => <Icon {...p}><path d="M6.5 6.5 4 4" /><path d="M17.5 17.5 20 20" /><path d="M4 20 6.5 17.5" /><path d="M20 4l-2.5 2.5" /><rect x="7.5" y="7.5" width="9" height="9" rx="2" transform="rotate(45 12 12)" /></Icon>;
+const IconClock = (p) => <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon>;
+const IconSettings = (p) => <Icon {...p}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1Z" /></Icon>;
+const IconChevronLeft = (p) => <Icon {...p}><path d="m15 18-6-6 6-6" /></Icon>;
+const IconChevronRight = (p) => <Icon {...p}><path d="m9 18 6-6-6-6" /></Icon>;
+const IconChevronUp = (p) => <Icon {...p}><path d="m18 15-6-6-6 6" /></Icon>;
+const IconChevronDown = (p) => <Icon {...p}><path d="m6 9 6 6 6-6" /></Icon>;
+const IconPlus = (p) => <Icon {...p}><path d="M12 5v14M5 12h14" /></Icon>;
+const IconTrash = (p) => <Icon {...p}><path d="M3 6h18" /><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" /><path d="M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6" /><path d="M10 11v6M14 11v6" /></Icon>;
+const IconArchive = (p) => <Icon {...p}><rect x="3" y="3.5" width="18" height="5" rx="1.5" /><path d="M4.5 8.5v10a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-10" /><path d="M10 12.5h4" /></Icon>;
+const IconEdit = (p) => <Icon {...p}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>;
+const IconX = (p) => <Icon {...p}><path d="M18 6 6 18M6 6l12 12" /></Icon>;
+const IconCheck = (p) => <Icon {...p}><path d="M20 6 9 17l-5-5" /></Icon>;
+const IconCheckCircle = (p) => <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 5-5" /></Icon>;
+const IconArrowUp = (p) => <Icon {...p}><path d="M12 19V5M5 12l7-7 7 7" /></Icon>;
+const IconArrowDown = (p) => <Icon {...p}><path d="M12 5v14M19 12l-7 7-7-7" /></Icon>;
+const IconMinus = (p) => <Icon {...p}><path d="M5 12h14" /></Icon>;
+const IconDownload = (p) => <Icon {...p}><path d="M12 3v12m0 0 4-4m-4 4-4-4" /><path d="M4 19h16" /></Icon>;
+const IconUpload = (p) => <Icon {...p}><path d="M12 21V9m0 0 4 4m-4-4-4 4" /><path d="M4 5h16" /></Icon>;
+const IconTrendingUp = (p) => <Icon {...p}><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></Icon>;
+const IconAward = (p) => <Icon {...p}><circle cx="12" cy="8" r="5" /><path d="m8.5 12.5-1.5 8 5-3 5 3-1.5-8" /></Icon>;
+const IconGrip = (p) => <Icon {...p}><circle cx="9" cy="6" r="1" /><circle cx="15" cy="6" r="1" /><circle cx="9" cy="12" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="18" r="1" /><circle cx="15" cy="18" r="1" /></Icon>;
+const IconInfo = (p) => <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M12 16v-5M12 8h.01" /></Icon>;
+const IconCalendar = (p) => <Icon {...p}><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M16 2.5v4M8 2.5v4M3 9.5h18" /></Icon>;
+const IconTarget = (p) => <Icon {...p}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></Icon>;
+const IconAlertTriangle = (p) => <Icon {...p}><path d="M12 3.5 21.5 20h-19Z" /><path d="M12 9.5v4.5M12 17h.01" /></Icon>;
+const IconGauge = (p) => <Icon {...p}><path d="M12 12 16 8" /><circle cx="12" cy="12" r="9" /><path d="M6.5 15.5a7 7 0 0 1 11-8" /></Icon>;
+
+/* ---------------------------------------------------------------------- *
+ * Workout-type visual tokens (single source of truth for colors/labels)
+ * ---------------------------------------------------------------------- */
+const TYPE_META = {
+  push: { label: 'Push', short: 'P', text: 'text-push', bg: 'bg-push', border: 'border-push/40', soft: 'bg-push/10', ring: 'ring-push/50', dot: 'bg-push' },
+  pull: { label: 'Pull', short: 'Pl', text: 'text-pull', bg: 'bg-pull', border: 'border-pull/40', soft: 'bg-pull/10', ring: 'ring-pull/50', dot: 'bg-pull' },
+  legs: { label: 'Legs', short: 'L', text: 'text-legs', bg: 'bg-legs', border: 'border-legs/40', soft: 'bg-legs/10', ring: 'ring-legs/50', dot: 'bg-legs' },
+  rest: { label: 'Rest', short: 'R', text: 'text-rest', bg: 'bg-rest', border: 'border-rest/30', soft: 'bg-rest/10', ring: 'ring-rest/40', dot: 'bg-rest' },
+};
+
+function WorkoutBadge({ type, size = 'md' }) {
+  const m = TYPE_META[type] || TYPE_META.rest;
+  return (
+    <span className={cx(
+      'inline-flex items-center gap-1.5 rounded-full font-semibold border',
+      m.soft, m.text, m.border,
+      size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+    )}>
+      <span className={cx('h-1.5 w-1.5 rounded-full', m.dot)} />
+      {m.label}
+    </span>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/SaveStatusBadge.tsx
+ * ---------------------------------------------------------------------- */
+function SaveStatusBadge({ compact }) {
+  const { saveStatus, lastSavedAt } = useData();
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick(t => t + 1), 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  let label = 'Loading…';
+  let dotClass = 'bg-faint';
+  let pulse = false;
+
+  if (saveStatus === 'saving') {
+    label = 'Saving…';
+    dotClass = 'bg-warn';
+    pulse = true;
+  } else if (saveStatus === 'saved' && lastSavedAt) {
+    const secsAgo = (Date.now() - lastSavedAt.getTime()) / 1000;
+    label = secsAgo < 3 ? 'Saved' : 'Last saved at ' + formatClock(lastSavedAt);
+    dotClass = 'bg-good';
+  }
+
+  return (
+    <div className={cx('flex items-center gap-2 text-xs text-muted', compact && 'justify-center')} aria-live="polite">
+      <span className={cx('h-1.5 w-1.5 rounded-full', dotClass, pulse && 'animate-pulseSoft')} />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/Layout.tsx -- desktop sidebar + mobile bottom nav
+ * ---------------------------------------------------------------------- */
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Home', icon: IconHome },
+  { id: 'tracker', label: 'Exercises', icon: IconDumbbell },
+  { id: 'coach', label: 'Overload Coach', short: 'Coach', icon: IconTarget },
+  { id: 'history', label: 'History', icon: IconClock },
+  { id: 'settings', label: 'Settings', icon: IconSettings },
+];
+
+function Layout({ route, navigate, children }) {
+  return (
+    <div className="min-h-screen flex bg-bg">
+      {/* Desktop sidebar */}
+      <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 border-r border-border bg-panel">
+        <div className="h-16 flex items-center gap-2.5 px-5 border-b border-border">
+          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-push via-legs to-pull shrink-0" />
+          <div>
+            <div className="text-sm font-bold tracking-tight text-ink leading-none">Workout</div>
+            <div className="text-[11px] text-faint mt-0.5">Push · Pull · Legs</div>
+          </div>
+        </div>
+        <nav className="flex-1 px-3 py-4 space-y-1" aria-label="Primary">
+          {NAV_ITEMS.map(item => {
+            const Ico = item.icon;
+            const active = route === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={cx(
+                  'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+                  active ? 'bg-panel3 text-ink' : 'text-muted hover:text-ink hover:bg-panel2'
+                )}
+              >
+                <Ico size={18} className={active ? 'text-ink' : 'text-faint'} />
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="px-4 py-4 border-t border-border">
+          <SaveStatusBadge />
+        </div>
+      </aside>
+
+      {/* Mobile top bar */}
+      <header className="md:hidden fixed top-0 inset-x-0 z-40 h-14 flex items-center justify-between px-4 border-b border-border bg-panel/95 backdrop-blur">
+        <div className="flex items-center gap-2">
+          <div className="h-6 w-6 rounded-md bg-gradient-to-br from-push via-legs to-pull" />
+          <span className="text-sm font-bold text-ink">Workout</span>
+        </div>
+        <SaveStatusBadge compact />
+      </header>
+
+      {/* Main content */}
+      <main className="flex-1 md:ml-60 pt-14 md:pt-0 pb-20 md:pb-0 min-h-screen">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 md:py-8">
+          {children}
+        </div>
+      </main>
+
+      {/* Mobile bottom nav */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border bg-panel/95 backdrop-blur flex" aria-label="Primary">
+        {NAV_ITEMS.map(item => {
+          const Ico = item.icon;
+          const active = route === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigate(item.id)}
+              aria-current={active ? 'page' : undefined}
+              className={cx('flex-1 flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium', active ? 'text-ink' : 'text-faint')}
+            >
+              <Ico size={20} className={active ? 'text-ink' : 'text-faint'} />
+              {item.short || item.label.split(' ')[0]}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/Calendar.tsx -- monthly grid, colored by workout type
+ * ---------------------------------------------------------------------- */
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function buildMonthGrid(monthDate) {
+  const year = monthDate.getFullYear();
+  const month = monthDate.getMonth();
+  const firstOfMonth = new Date(year, month, 1);
+  const startWeekday = firstOfMonth.getDay();
+  const gridStart = addDays(firstOfMonth, -startWeekday);
+  const days = [];
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(gridStart, i);
+    days.push(d);
+  }
+  return days;
+}
+
+function Calendar({ settings, history, onSelectDate }) {
+  const [monthCursor, setMonthCursor] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
+  const today = todayISO();
+
+  const days = useMemo(() => buildMonthGrid(monthCursor), [monthCursor]);
+  const monthLabel = monthCursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+  const goPrev = () => setMonthCursor(m => new Date(m.getFullYear(), m.getMonth() - 1, 1));
+  const goNext = () => setMonthCursor(m => new Date(m.getFullYear(), m.getMonth() + 1, 1));
+  const goToday = () => { const n = new Date(); setMonthCursor(new Date(n.getFullYear(), n.getMonth(), 1)); };
+
+  return (
+    <div className="rounded-xl2 border border-border bg-panel p-4 sm:p-5">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-semibold text-ink flex items-center gap-2"><IconCalendar size={16} className="text-faint" />{monthLabel}</h3>
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={goToday} className="text-xs font-medium text-muted hover:text-ink bg-panel2 hover:bg-panel3 rounded-lg px-2.5 py-1.5 transition-colors mr-1">Go to Today</button>
+          <button type="button" onClick={goPrev} aria-label="Previous month" className="rounded-lg p-1.5 text-muted hover:text-ink hover:bg-panel3 transition-colors"><IconChevronLeft size={16} /></button>
+          <button type="button" onClick={goNext} aria-label="Next month" className="rounded-lg p-1.5 text-muted hover:text-ink hover:bg-panel3 transition-colors"><IconChevronRight size={16} /></button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 mb-1.5">
+        {WEEKDAY_LABELS.map(w => (
+          <div key={w} className="text-center text-[11px] font-medium text-faint py-1">{w}</div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-1">
+        {days.map((d) => {
+          const iso = toISODate(d);
+          const inMonth = d.getMonth() === monthCursor.getMonth();
+          const type = getWorkoutType(iso, settings);
+          const meta = TYPE_META[type];
+          const isToday = iso === today;
+          const isRest = type === 'rest';
+          const completed = history[iso] && history[iso].status === 'completed';
+
+          return (
+            <button
+              key={iso}
+              type="button"
+              onClick={() => onSelectDate(iso, type)}
+              aria-label={formatLongDate(iso) + ' — ' + meta.label + (completed ? ', completed' : '')}
+              className={cx(
+                'relative aspect-square rounded-lg flex flex-col items-center justify-center gap-0.5 border transition-all text-left',
+                inMonth ? 'opacity-100' : 'opacity-30',
+                completed
+                  ? 'bg-good/20 border-good/60 hover:brightness-110'
+                  : (isRest ? 'bg-panel2/60 border-border' : cx(meta.soft, meta.border, 'hover:brightness-125')),
+                isToday && 'ring-2 ring-offset-2 ring-offset-panel ' + (completed ? 'ring-good/60' : meta.ring)
+              )}
+            >
+              <span className={cx('text-[11px] sm:text-xs font-semibold', completed ? 'text-good' : (isRest ? 'text-faint' : meta.text), isToday && !completed && 'text-ink')}>{d.getDate()}</span>
+              <span className={cx('text-[9px] sm:text-[10px] font-medium uppercase tracking-wide', completed ? 'text-good/80' : (isRest ? 'text-faint/70' : cx(meta.text, 'opacity-80')))}>{meta.short}</span>
+              {completed && (
+                <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 text-good">
+                  <IconCheckCircle size={12} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap gap-3 mt-4 pt-4 border-t border-border">
+        {['push', 'pull', 'legs', 'rest'].map(t => (
+          <div key={t} className="flex items-center gap-1.5 text-[11px] text-muted">
+            <span className={cx('h-2 w-2 rounded-full', TYPE_META[t].dot)} />
+            {TYPE_META[t].label}
+          </div>
+        ))}
+        <div className="flex items-center gap-1.5 text-[11px] text-muted">
+          <IconCheckCircle size={12} className="text-good" /> Completed
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/TrendIndicator.tsx -- up/down/neutral arrow vs previous value
+ * ---------------------------------------------------------------------- */
+function TrendIndicator({ trend }) {
+  if (trend === 'up') return <span className="inline-flex items-center text-good" title="Improved vs previous workout"><IconArrowUp size={12} /></span>;
+  if (trend === 'down') return <span className="inline-flex items-center text-faint" title="Lower vs previous workout"><IconArrowDown size={12} /></span>;
+  return <span className="inline-flex items-center text-faint/60" title="Unchanged vs previous workout"><IconMinus size={12} /></span>;
+}
+
+function PRBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-good/10 border border-good/30 text-good text-[10px] font-bold px-1.5 py-0.5" title="Personal record — exceeds every prior logged weight for this exercise">
+      <IconAward size={10} /> PR
+    </span>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/SetField.tsx -- one compact weight+reps pair with validation,
+ * commit-on-change semantics (no timestamp bump on focus-only), and a
+ * green "recently changed" flash driven by the parent’s flash-key map.
+ * ---------------------------------------------------------------------- */
+function ValidatedNumberInput({ value, placeholder, ariaLabel, onCommit, flash, className }) {
+  const [text, setText] = useState(value === null || value === undefined ? '' : fmtNum(value));
+  const [error, setError] = useState(false);
+  const startValue = useRef(text);
+
+  useEffect(() => {
+    const next = value === null || value === undefined ? '' : fmtNum(value);
+    setText(next);
+    startValue.current = next;
+  }, [value]);
+
+  const commit = () => {
+    const trimmed = text.trim();
+    if (trimmed === '') {
+      setError(false);
+      if (startValue.current !== '') onCommit(null);
+      startValue.current = '';
+      return;
+    }
+    const n = parseFloat(trimmed);
+    if (Number.isNaN(n) || n < 0) {
+      setError(true);
+      setText(startValue.current);
+      return;
+    }
+    setError(false);
+    const normalized = fmtNum(n);
+    setText(normalized);
+    if (startValue.current !== normalized) onCommit(n);
+    startValue.current = normalized;
+  };
+
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      step="any"
+      min="0"
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className={cx(
+        'w-full min-w-0 rounded-lg border bg-panel2 px-2 py-1.5 text-sm text-ink text-center placeholder:text-faint/60',
+        'focus:outline-none focus:ring-2 focus:ring-ink/30 focus:border-border2 transition-colors duration-150',
+        error ? 'border-bad ring-1 ring-bad/50' : 'border-border',
+        flash && 'animate-flashGreen',
+        className
+      )}
+    />
+  );
+}
+
+/** Reps are constrained to a fixed rep scheme (0 / 6 / 8 / 10) instead of
+ *  free entry, plus a "Warmup" option. If a set already holds a numeric
+ *  value outside that scheme (e.g. older data logged before this
+ *  constraint existed), that value is kept as an extra selectable option
+ *  so existing history/templates still display correctly rather than
+ *  silently losing data.
+ *
+ *  "Warmup" is purely a display label -- picking it clears the set's reps
+ *  (same as leaving it blank) and just flags warmupLabel=true so the
+ *  dropdown shows "Warmup" instead of "–". It never feeds into the
+ *  Overload Coach engine, PR detection, or trend arrows; those already
+ *  treat a null reps value as "no data yet", so a warm-up-labeled set is
+ *  functionally identical to a blank one, just clearer to read. */
+const REP_OPTIONS = [0, 6, 8, 10];
+
+function RepsSelect({ reps, warmup, ariaLabel, onCommit, flash }) {
+  const options = reps != null && !REP_OPTIONS.includes(reps) ? [...REP_OPTIONS, reps].sort((a, b) => a - b) : REP_OPTIONS;
+  const selected = warmup ? 'warmup' : (reps == null ? '' : String(reps));
+  return (
+    <select
+      aria-label={ariaLabel}
+      value={selected}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v === 'warmup') onCommit(null, true);
+        else if (v === '') onCommit(null, false);
+        else onCommit(Number(v), false);
+      }}
+      className={cx(
+        'w-full min-w-0 rounded-lg border bg-panel2 px-1 py-1.5 text-sm text-ink text-center cursor-pointer appearance-none',
+        'focus:outline-none focus:ring-2 focus:ring-ink/30 focus:border-border2 transition-colors duration-150',
+        'border-border',
+        flash && 'animate-flashGreen'
+      )}
+    >
+      <option value="">–</option>
+      <option value="warmup">Warmup</option>
+      {options.map(o => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+}
+
+function SetField({ set, unit, onChangeWeight, onChangeReps, flashWeight, flashReps, index, prevSet, trendWeight, trendReps, disabled }) {
+  return (
+    <div className="flex flex-col gap-1 min-w-[92px]">
+      <div className="flex items-center justify-between px-0.5">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-faint">Set {index + 1}</span>
+        {(trendWeight || trendReps) && <TrendIndicator trend={trendWeight === 'up' || trendReps === 'up' ? 'up' : (trendWeight === 'down' || trendReps === 'down' ? 'down' : 'neutral')} />}
+      </div>
+      <div className="flex items-center gap-1">
+        <div className="flex-1">
+          <ValidatedNumberInput
+            value={set.weight}
+            placeholder="wt"
+            ariaLabel={'Set ' + (index + 1) + ' weight in ' + unit}
+            onCommit={onChangeWeight}
+            flash={flashWeight}
+          />
+        </div>
+        <span className="text-[10px] text-faint shrink-0">{unit}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <div className="flex-1">
+          <RepsSelect
+            reps={set.reps}
+            warmup={set.warmupLabel === true}
+            ariaLabel={'Set ' + (index + 1) + ' reps'}
+            onCommit={onChangeReps}
+            flash={flashReps}
+          />
+        </div>
+        <span className="text-[10px] text-faint shrink-0">rp</span>
+      </div>
+      {prevSet && (prevSet.weight != null || prevSet.reps != null || prevSet.warmupLabel) && (
+        <div className="text-[10px] text-faint text-center">prev {prevSet.weight != null ? fmtNum(prevSet.weight) : '–'}×{prevSet.warmupLabel ? 'Warmup' : (prevSet.reps != null ? prevSet.reps : '–')}</div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/WorkoutSessionModal.tsx -- log/edit a specific date’s session.
+ * Handles Start Workout / Save Workout / Mark Complete / Delete, previous-
+ * value reference, trend arrows, and PR detection. Saving pushes the final
+ * numbers back onto the live template (see propagateToTemplate) so the
+ * Weight Tracker always reflects "most recently used" values, while this
+ * dated record itself is preserved untouched in history going forward.
+ * ---------------------------------------------------------------------- */
+function cloneSessionExercises(exercises) {
+  return exercises.map(e => ({
+    exerciseId: e.exerciseId, name: e.name, unit: e.unit, notes: e.notes || '',
+    sets: e.sets.map(s => ({ weight: s.weight, reps: s.reps, rir: s.rir != null ? s.rir : null, form: s.form || null, pain: s.pain === true, warmupLabel: s.warmupLabel === true })),
+  }));
+}
+
+/** Only currently-active exercises get pulled into a brand-new session --
+ *  anything parked in the exercise bank (active: false) is deliberately
+ *  skipped, e.g. skipping Squat on a given leg day. */
+function templateToSessionExercises(template) {
+  return template.exercises.filter(ex => ex.active !== false).map(ex => ({
+    exerciseId: ex.id,
+    name: ex.name,
+    unit: ex.unit,
+    notes: '',
+    sets: ex.sets.map(s => ({ weight: s.weight, reps: s.reps, rir: null, form: null, pain: false, warmupLabel: s.warmupLabel === true })),
+  }));
+}
+
+/** Compact one-line Overload Coach recommendation shown beneath an
+ *  exercise while planning/logging a session -- links to the full card on
+ *  the Overload Coach page for details, but lets you Apply right here. */
+function CompactRecommendation({ rec, onApply }) {
+  if (!rec) return null;
+  const meta = REC_META[rec.status];
+  return (
+    <div className={cx('mt-2 rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-xs', meta.bg, meta.border)}>
+      <span className={cx('flex items-center gap-1.5 min-w-0', meta.text)}>
+        <span className={cx('h-1.5 w-1.5 rounded-full shrink-0', meta.dot)} />
+        <span className="truncate">{rec.reason}</span>
+      </span>
+      {rec.suggestedWeight != null && (
+        <button type="button" onClick={onApply} className="shrink-0 rounded-md bg-panel3 hover:bg-border2 text-ink font-semibold px-2 py-1 transition-colors">
+          Apply
+        </button>
+      )}
+    </div>
+  );
+}
+
+function WorkoutSessionModal({ date, type, onClose }) {
+  const { data, upsertHistoryEntry, deleteHistoryEntry, propagateToTemplate, recordDecision } = useData();
+  const { push } = useToast();
+  const confirm = useConfirm();
+
+  const entry = data.workoutHistory[date];
+  const template = data.workoutTemplates[type];
+  const meta = TYPE_META[type];
+  const isPast = date < todayISO();
+  const isFuture = date > todayISO();
+  const isToday = date === todayISO();
+
+  const [draftExercises, setDraftExercises] = useState(() => (entry ? cloneSessionExercises(entry.exercises) : templateToSessionExercises(template)));
+  const [notes, setNotes] = useState(entry ? entry.notes : '');
+  const [dirty, setDirty] = useState(false);
+  const [flashMap, setFlashMap] = useState({});
+  const [expandedDetails, setExpandedDetails] = useState({});
+
+  // Exercises parked in the bank (active: false) never show up as part of
+  // this workout day, whether that's the "not started yet" preview list or
+  // the set of exercises recommendations get computed for.
+  const activeExercises = useMemo(() => template.exercises.filter(ex => ex.active !== false), [template.exercises]);
+
+  // Only meaningful for a workout that hasn't happened yet (today or future) --
+  // recommendations are about what to do *next*, not about editing history.
+  const showRecommendations = !isPast;
+  const recsByExerciseId = useMemo(() => {
+    if (!showRecommendations) return {};
+    const map = {};
+    activeExercises.forEach(ex => { map[ex.id] = computeExerciseRecommendation(ex, type, data.workoutHistory, data.settings.progression); });
+    return map;
+  }, [showRecommendations, activeExercises, type, data.workoutHistory, data.settings.progression]);
+
+  const applyRecToDraft = (rec, exerciseId) => {
+    if (rec.suggestedWeight == null) return;
+    const exercise = template.exercises.find(e => e.id === exerciseId);
+    const workingIdx = exercise ? resolveWorkingIndices(exercise, exercise.sets.length) : [];
+    setDraftExercises(prev => prev.map(ex => {
+      if (ex.exerciseId !== exerciseId) return ex;
+      return {
+        ...ex,
+        sets: ex.sets.map((s, i) => (workingIdx.length ? workingIdx.includes(i) : i > 0)
+          ? { ...s, weight: rec.suggestedWeight, reps: null }
+          : s),
+      };
+    }));
+    setDirty(true);
+    recordDecision(rec, 'accepted');
+    push('Applied — ' + fmtNum(rec.suggestedWeight) + rec.unit + ' pre-filled for this session', { kind: 'success' });
+  };
+
+  const started = !!entry;
+  const completed = entry && entry.status === 'completed';
+
+  const prevEntry = useMemo(() => findPreviousEntry(data.workoutHistory, type, date), [data.workoutHistory, type, date]);
+
+  const flash = (key) => {
+    setFlashMap(m => ({ ...m, [key]: true }));
+    setTimeout(() => setFlashMap(m => { const n = { ...m }; delete n[key]; return n; }), 2600);
+  };
+
+  const setField = (exIdx, setIdx, field, value) => {
+    setDraftExercises(prev => prev.map((ex, i) => {
+      if (i !== exIdx) return ex;
+      const sets = ex.sets.slice();
+      const { updatedAt, ...rest } = applyWeightIncreaseRepDefault(sets[setIdx], field, value, null);
+      sets[setIdx] = rest;
+      return { ...ex, sets };
+    }));
+    setDirty(true);
+    flash(exIdx + '-' + setIdx + '-' + field);
+  };
+
+  const addSet = (exIdx) => {
+    setDraftExercises(prev => prev.map((ex, i) => i === exIdx ? { ...ex, sets: [...ex.sets, { weight: null, reps: null, rir: null, form: null, pain: false, warmupLabel: false }] } : ex));
+    setDirty(true);
+  };
+
+  const setExerciseNotes = (exIdx, value) => {
+    setDraftExercises(prev => prev.map((ex, i) => i === exIdx ? { ...ex, notes: value } : ex));
+    setDirty(true);
+  };
+  const removeSet = (exIdx, setIdx) => {
+    setDraftExercises(prev => prev.map((ex, i) => i === exIdx ? { ...ex, sets: ex.sets.filter((_, si) => si !== setIdx) } : ex));
+    setDirty(true);
+  };
+
+  const persist = (statusOverride) => {
+    const now = new Date().toISOString();
+    const base = entry || { id: uid(), date, type, startedAt: now, completedAt: null };
+    const nextEntry = {
+      ...base,
+      date, type,
+      status: statusOverride || base.status || 'in-progress',
+      startedAt: base.startedAt || now,
+      completedAt: statusOverride === 'completed' ? now : base.completedAt,
+      notes,
+      exercises: draftExercises,
+      updatedAt: now,
+    };
+    upsertHistoryEntry(nextEntry);
+    propagateToTemplate(type, draftExercises);
+    setDirty(false);
+    return nextEntry;
+  };
+
+  const handleStart = () => {
+    const now = new Date().toISOString();
+    const nextEntry = { id: uid(), date, type, status: 'in-progress', startedAt: now, completedAt: null, notes: '', exercises: draftExercises, updatedAt: now };
+    upsertHistoryEntry(nextEntry);
+    setDirty(false);
+    push('Workout started', { kind: 'success' });
+  };
+
+  const handleSave = () => {
+    persist(entry ? entry.status : 'in-progress');
+    push('Workout saved', { kind: 'success' });
+  };
+
+  const handleComplete = () => {
+    persist('completed');
+    push('Workout marked complete', { kind: 'success' });
+  };
+
+  const handleDelete = async () => {
+    const ok = await confirm({ title: 'Delete this workout?', message: 'This permanently removes the recorded sets, reps, and notes for ' + formatShortDate(date) + '. This cannot be undone.', danger: true, confirmLabel: 'Delete' });
+    if (!ok) return;
+    deleteHistoryEntry(date);
+    push('Workout deleted', { kind: 'default' });
+    onClose();
+  };
+
+  const handleClose = async () => {
+    if (dirty) {
+      const ok = await confirm({ title: 'Discard unsaved changes?', message: 'You have changes that have not been saved to this workout.', danger: true, confirmLabel: 'Discard' });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4 animate-fadeIn" onMouseDown={(e) => { if (e.target === e.currentTarget) handleClose(); }}>
+      <div className="w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[85vh] bg-panel border border-border2 sm:rounded-xl2 rounded-t-xl2 flex flex-col shadow-2xl">
+        {/* Header */}
+        <div className={cx('flex items-start justify-between gap-3 px-5 py-4 border-b border-border shrink-0', meta.soft)}>
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <WorkoutBadge type={type} />
+              {completed && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-good"><IconCheckCircle size={13} /> Completed</span>}
+              {isFuture && !started && <span className="text-[11px] text-faint">Planned</span>}
+            </div>
+            <h2 className="text-lg font-bold text-ink">{formatLongDate(date)}</h2>
+            {entry && entry.completedAt && <p className="text-xs text-muted mt-0.5">Completed {formatExactTime(entry.completedAt)}</p>}
+            {entry && !entry.completedAt && entry.startedAt && <p className="text-xs text-muted mt-0.5">Started {formatExactTime(entry.startedAt)}</p>}
+          </div>
+          <button type="button" onClick={handleClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:text-ink hover:bg-black/20 transition-colors shrink-0"><IconX size={18} /></button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {!started ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted">{isPast ? 'Log this past workout using your current exercise list as a starting point.' : 'Start this workout to begin logging sets, weights, and reps.'}</p>
+              <div className="space-y-2">
+                {activeExercises.map(ex => (
+                  <div key={ex.id} className="rounded-xl border border-border bg-panel2 px-3.5 py-2.5">
+                    <div className="text-sm font-medium text-ink">{ex.name}</div>
+                    <div className="text-xs text-faint mt-0.5">{ex.sets.length} set{ex.sets.length === 1 ? '' : 's'} planned</div>
+                    {showRecommendations && <CompactRecommendation rec={recsByExerciseId[ex.id]} onApply={() => applyRecToDraft(recsByExerciseId[ex.id], ex.id)} />}
+                  </div>
+                ))}
+                {!activeExercises.length && <EmptyState small text="No exercises configured for this workout yet. Add some in Exercises first." />}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {draftExercises.map((ex, exIdx) => {
+                const prevEx = prevEntry ? prevEntry.exercises.find(p => p.exerciseId === ex.exerciseId || p.name === ex.name) : null;
+                const priorWeights = priorWeightsForExercise(data.workoutHistory, type, ex.name, date, entry ? entry.id : null);
+                return (
+                  <div key={ex.exerciseId} className="rounded-xl border border-border bg-panel2 p-3.5">
+                    <div className="flex items-center justify-between mb-2.5">
+                      <h3 className="text-sm font-semibold text-ink">{ex.name}</h3>
+                      <button type="button" onClick={() => addSet(exIdx)} className="text-[11px] font-medium text-muted hover:text-ink flex items-center gap-1"><IconPlus size={12} /> Set</button>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {ex.sets.map((s, setIdx) => {
+                        const prevSet = prevEx && prevEx.sets[setIdx] ? prevEx.sets[setIdx] : null;
+                        const trendWeight = prevSet ? compareTrend(s.weight, prevSet.weight) : 'neutral';
+                        const trendReps = prevSet ? compareTrend(s.reps, prevSet.reps) : 'neutral';
+                        const pr = isPersonalRecord(s.weight, priorWeights);
+                        return (
+                          <div key={setIdx} className="relative">
+                            <SetField
+                              set={s} unit={ex.unit} index={setIdx}
+                              prevSet={prevSet}
+                              trendWeight={prevSet ? trendWeight : null}
+                              trendReps={prevSet ? trendReps : null}
+                              flashWeight={!!flashMap[exIdx + '-' + setIdx + '-weight']}
+                              flashReps={!!flashMap[exIdx + '-' + setIdx + '-reps']}
+                              onChangeWeight={(v) => setField(exIdx, setIdx, 'weight', v)}
+                              onChangeReps={(v, w) => { setField(exIdx, setIdx, 'reps', v); setField(exIdx, setIdx, 'warmupLabel', w); }}
+                            />
+                            <div className="flex items-center justify-center gap-1.5 mt-1">
+                              {pr && <PRBadge />}
+                              {ex.sets.length > 1 && (
+                                <button type="button" onClick={() => removeSet(exIdx, setIdx)} aria-label="Remove set" className="text-faint hover:text-bad transition-colors"><IconX size={11} /></button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {showRecommendations && <CompactRecommendation rec={recsByExerciseId[ex.exerciseId]} onApply={() => applyRecToDraft(recsByExerciseId[ex.exerciseId], ex.exerciseId)} />}
+
+                    <button
+                      type="button"
+                      onClick={() => setExpandedDetails(m => ({ ...m, [exIdx]: !m[exIdx] }))}
+                      className="mt-2.5 text-[11px] font-medium text-faint hover:text-muted flex items-center gap-1"
+                    >
+                      Session details (RIR, form, discomfort, notes)
+                      <IconChevronDown size={11} className={cx('transition-transform', expandedDetails[exIdx] && 'rotate-180')} />
+                    </button>
+
+                    {expandedDetails[exIdx] && (
+                      <div className="mt-2.5 pt-2.5 border-t border-border space-y-2.5">
+                        {ex.sets.map((s, setIdx) => (
+                          <div key={setIdx} className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="text-faint w-11 shrink-0">Set {setIdx + 1}</span>
+                            <select
+                              aria-label={'Set ' + (setIdx + 1) + ' form quality'}
+                              value={s.form || ''}
+                              onChange={e => setField(exIdx, setIdx, 'form', e.target.value || null)}
+                              className="rounded-md border border-border bg-panel3 px-1.5 py-1 text-ink focus:outline-none focus:ring-2 focus:ring-ink/30"
+                            >
+                              <option value="">Form: unset</option>
+                              <option value="good">Form: Good</option>
+                              <option value="acceptable">Form: Acceptable</option>
+                              <option value="poor">Form: Poor</option>
+                            </select>
+                            <select
+                              aria-label={'Set ' + (setIdx + 1) + ' reps in reserve'}
+                              value={s.rir == null ? '' : String(s.rir)}
+                              onChange={e => setField(exIdx, setIdx, 'rir', e.target.value === '' ? null : Number(e.target.value))}
+                              className="rounded-md border border-border bg-panel3 px-1.5 py-1 text-ink focus:outline-none focus:ring-2 focus:ring-ink/30"
+                            >
+                              <option value="">RIR: unset</option>
+                              {[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>RIR: {n}</option>)}
+                            </select>
+                            <label className="inline-flex items-center gap-1.5 text-faint cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={s.pain === true}
+                                onChange={e => setField(exIdx, setIdx, 'pain', e.target.checked)}
+                                className="rounded border-border2 bg-panel3 accent-bad"
+                              />
+                              Pain / discomfort
+                            </label>
+                          </div>
+                        ))}
+                        <div>
+                          <label htmlFor={'ex-notes-' + exIdx} className="block text-[11px] text-faint mb-1">Exercise notes</label>
+                          <input
+                            id={'ex-notes-' + exIdx}
+                            type="text"
+                            value={ex.notes || ''}
+                            onChange={e => setExerciseNotes(exIdx, e.target.value)}
+                            placeholder="e.g. felt tight in left shoulder"
+                            className="w-full rounded-lg border border-border bg-panel3 px-2.5 py-1.5 text-xs text-ink placeholder:text-faint/60 focus:outline-none focus:ring-2 focus:ring-ink/30"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              <div>
+                <label htmlFor="workout-notes" className="block text-xs font-medium text-muted mb-1.5">Notes (optional)</label>
+                <textarea
+                  id="workout-notes"
+                  value={notes}
+                  onChange={(e) => { setNotes(e.target.value); setDirty(true); }}
+                  rows={2}
+                  placeholder="How did it feel? Any adjustments for next time?"
+                  className="w-full rounded-xl border border-border bg-panel2 px-3 py-2 text-sm text-ink placeholder:text-faint/60 focus:outline-none focus:ring-2 focus:ring-ink/30 resize-none"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="shrink-0 border-t border-border px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            {started && (
+              <button type="button" onClick={handleDelete} className="text-xs font-medium text-faint hover:text-bad transition-colors flex items-center gap-1"><IconTrash size={13} /> Delete Workout</button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <button type="button" onClick={handleClose} className="rounded-lg px-3.5 py-2 text-sm font-medium text-muted hover:text-ink hover:bg-panel3 transition-colors">
+              {dirty ? 'Cancel' : 'Close'}
+            </button>
+            {!started && (
+              <button type="button" onClick={handleStart} className={cx('rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors', meta.bg, 'hover:brightness-110')}>
+                Start Workout
+              </button>
+            )}
+            {started && (
+              <React.Fragment>
+                <button type="button" onClick={handleSave} className="rounded-lg px-3.5 py-2 text-sm font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors">
+                  Save Workout
+                </button>
+                <button type="button" onClick={handleComplete} className={cx('rounded-lg px-3.5 py-2 text-sm font-semibold text-white transition-colors flex items-center gap-1.5', completed ? 'bg-good/80 hover:bg-good' : cx(meta.bg, 'hover:brightness-110'))}>
+                  <IconCheck size={14} /> {completed ? 'Completed' : 'Mark Complete'}
+                </button>
+              </React.Fragment>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/EmptyState.tsx
+ * ---------------------------------------------------------------------- */
+function EmptyState({ icon: Ico = IconInfo, title, text, action, small }) {
+  return (
+    <div className={cx('flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-border', small ? 'py-6 px-4' : 'py-12 px-6')}>
+      <div className={cx('rounded-full bg-panel3 text-faint flex items-center justify-center mb-3', small ? 'h-8 w-8' : 'h-11 w-11')}>
+        <Ico size={small ? 16 : 20} />
+      </div>
+      {title && <div className="text-sm font-semibold text-ink mb-1">{title}</div>}
+      <p className={cx('text-muted max-w-xs', small ? 'text-xs' : 'text-sm')}>{text}</p>
+      {action && <div className="mt-3">{action}</div>}
+    </div>
+  );
+}
+
+function SectionCard({ title, subtitle, right, children, className }) {
+  return (
+    <div className={cx('rounded-xl2 border border-border bg-panel p-4 sm:p-5', className)}>
+      {(title || right) && (
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            {title && <h3 className="text-sm font-semibold text-ink">{title}</h3>}
+            {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
+          </div>
+          {right}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * pages/Dashboard.tsx
+ * ---------------------------------------------------------------------- */
+function findNextWorkout(settings, fromDateISO) {
+  let cursor = addDays(parseISODate(fromDateISO), 1);
+  for (let i = 0; i < 60; i++) {
+    const iso = toISODate(cursor);
+    const type = getWorkoutType(iso, settings);
+    if (type !== 'rest') return { date: iso, type };
+    cursor = addDays(cursor, 1);
+  }
+  return null;
+}
+
+function collectRecentlyUpdated(templates, limit) {
+  const rows = [];
+  ['push', 'pull', 'legs'].forEach(type => {
+    templates[type].exercises.filter(ex => ex.active !== false).forEach(ex => {
+      const setStamps = ex.sets.map(s => s.updatedAt).filter(Boolean);
+      const stamps = [ex.updatedAt, ...setStamps].filter(Boolean);
+      if (!stamps.length) return;
+      const latest = stamps.reduce((a, b) => (a > b ? a : b));
+      rows.push({ type, exercise: ex, latest });
+    });
+  });
+  rows.sort((a, b) => (a.latest > b.latest ? -1 : 1));
+  return rows.slice(0, limit);
+}
+
+function exerciseSummaryText(ex) {
+  const parts = ex.sets
+    .map(s => (s.weight != null || s.reps != null || s.warmupLabel) ? (s.weight != null ? fmtNum(s.weight) + ex.unit : '–') + '×' + (s.warmupLabel ? 'Warmup' : (s.reps != null ? s.reps : '–')) : null)
+    .filter(Boolean);
+  return parts.length ? parts.join(', ') : 'No sets logged yet';
+}
+
+/** How urgently a recommendation status deserves the user's attention,
+ *  highest first -- used to pick a single "most important" one for the
+ *  dashboard. Discomfort always wins; "More Data Needed" is least urgent
+ *  since it just means "log another workout," not "something is wrong." */
+const REC_PRIORITY = { paused: 100, reduce: 90, review: 80, ready: 70, plateau: 60, nearly: 50, 'add-reps': 40, maintain: 20, 'more-data': 10 };
+
+/** Scans every exercise across the given workout type(s) and returns the
+ *  single highest-priority *not-yet-decided* recommendation (skips ones
+ *  already Applied or Dismissed for their current data). Real computed
+ *  data, not a placeholder -- reuses the exact Overload Coach engine.
+ *  Defaults to scanning all three types; the Home page's Coach Pick card
+ *  passes just today's scheduled type so the tip is actually relevant to
+ *  what's on deck. */
+function pickTopRecommendation(data, types) {
+  let best = null;
+  (types || ['push', 'pull', 'legs']).forEach(type => {
+    data.workoutTemplates[type].exercises.filter(ex => ex.active !== false).forEach(ex => {
+      const rec = computeExerciseRecommendation(ex, type, data.workoutHistory, data.settings.progression);
+      const decisionRecord = data.overloadCoach.decisions[ex.id];
+      const isDecided = decisionRecord && decisionRecord.fingerprint === recommendationFingerprint(rec);
+      if (isDecided) return;
+      const score = REC_PRIORITY[rec.status] || 0;
+      if (!best || score > best.score) best = { rec, score, exercise: ex, type };
+    });
+  });
+  return best;
+}
+
+/** Real, data-driven reminders -- never invented placeholders. Surfaces:
+ *  discomfort-paused exercises, workouts left in progress from a past
+ *  date, a consistency gap since the last completed workout, and how many
+ *  exercises have never been logged at all. Capped to the 4 most relevant. */
+function buildReminders(data, today) {
+  const items = [];
+
+  ['push', 'pull', 'legs'].forEach(type => {
+    data.workoutTemplates[type].exercises.filter(ex => ex.active !== false).forEach(ex => {
+      const rec = computeExerciseRecommendation(ex, type, data.workoutHistory, data.settings.progression);
+      if (rec.status === 'paused') {
+        items.push({ kind: 'pain', text: ex.name + ' progression is paused — discomfort was reported.' });
+      }
+    });
+  });
+
+  Object.values(data.workoutHistory)
+    .filter(e => e.status === 'in-progress' && e.date < today)
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .forEach(e => {
+      items.push({ kind: 'unfinished', text: TYPE_META[e.type].label + ' workout from ' + formatShortDate(e.date) + ' is still in progress.', date: e.date, type: e.type });
+    });
+
+  const completedDates = Object.values(data.workoutHistory).filter(e => e.status === 'completed').map(e => e.date).sort();
+  if (completedDates.length) {
+    const gap = Math.round((parseISODate(today).getTime() - parseISODate(completedDates[completedDates.length - 1]).getTime()) / 86400000);
+    if (gap >= 3) items.push({ kind: 'gap', text: "It's been " + gap + ' days since your last completed workout.' });
+  }
+
+  let neverLogged = 0;
+  ['push', 'pull', 'legs'].forEach(type => {
+    data.workoutTemplates[type].exercises.filter(ex => ex.active !== false).forEach(ex => {
+      const hasHistory = Object.values(data.workoutHistory).some(e => e.type === type && e.exercises.some(x => x.exerciseId === ex.id));
+      if (!hasHistory) neverLogged += 1;
+    });
+  });
+  if (neverLogged > 0) {
+    items.push({ kind: 'nolog', text: neverLogged + ' exercise' + (neverLogged === 1 ? ' has' : 's have') + ' no logged history yet.' });
+  }
+
+  return items.slice(0, 4);
+}
+
+const REMINDER_META = {
+  pain: { text: 'text-bad', icon: IconAlertTriangle },
+  unfinished: { text: 'text-warn', icon: IconClock },
+  gap: { text: 'text-legs', icon: IconCalendar },
+  nolog: { text: 'text-muted', icon: IconInfo },
+};
+
+function Dashboard({ navigate, openSession }) {
+  const { data, addCustomReminder, removeCustomReminder, toggleCustomReminder } = useData();
+  const [tick, setTick] = useState(0);
+  const [newReminderText, setNewReminderText] = useState('');
+  useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 60000); return () => clearInterval(id); }, []);
+
+  const today = todayISO();
+  const todayType = getWorkoutType(today, data.settings);
+  const todayMeta = TYPE_META[todayType];
+  const next = useMemo(() => findNextWorkout(data.settings, today), [data.settings, today]);
+  const recents = useMemo(() => collectRecentlyUpdated(data.workoutTemplates, 5), [data.workoutTemplates, tick]);
+  const todayEntry = data.workoutHistory[today];
+  const reminders = useMemo(() => buildReminders(data, today), [data.workoutTemplates, data.workoutHistory, data.settings.progression, today]);
+  // Scoped to today's scheduled type only, so the Coach Pick card is
+  // actually about what's on deck today rather than whatever's most urgent
+  // anywhere in the whole routine. Rest days never compute one.
+  const topRec = useMemo(
+    () => todayType === 'rest' ? null : pickTopRecommendation(data, [todayType]),
+    [data.workoutTemplates, data.workoutHistory, data.settings.progression, data.overloadCoach.decisions, todayType]
+  );
+
+  const daysUntil = (iso) => Math.round((parseISODate(iso).getTime() - parseISODate(today).getTime()) / 86400000);
+  const nextLabel = next ? (daysUntil(next.date) === 1 ? 'Tomorrow' : formatDayLabel(next.date)) : '—';
+
+  return (
+    <div className="space-y-6 animate-fadeIn">
+      <div>
+        <p className="text-sm text-muted">{formatLongDate(today)}</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink mt-0.5">Home</h1>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-4 auto-rows-fr items-stretch">
+        {/* Today’s workout */}
+        <div className={cx('rounded-xl2 border p-5 relative overflow-hidden flex flex-col h-full', todayMeta.border, todayMeta.soft)}>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Today’s Workout</p>
+          <div className="flex items-center gap-2 mb-1">
+            <h2 className={cx('text-2xl font-bold', todayMeta.text)}>{todayMeta.label}</h2>
+            {todayEntry && todayEntry.status === 'completed' && (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-good"><IconCheckCircle size={14} /> Done</span>
+            )}
+          </div>
+          {todayType === 'rest' ? (
+            <p className="text-sm text-muted">Recovery day. No lifting scheduled — hydrate, stretch, and get good sleep.</p>
+          ) : (
+            <p className="text-sm text-muted mb-4">{data.workoutTemplates[todayType].exercises.filter(ex => ex.active !== false).length} exercises planned{todayEntry ? (todayEntry.status === 'completed' ? ' · logged' : ' · in progress') : ''}.</p>
+          )}
+          {todayType !== 'rest' && (
+            <button
+              type="button"
+              onClick={() => openSession(today, todayType)}
+              className={cx('inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold text-white transition-colors mt-auto self-start', todayMeta.bg, 'hover:brightness-110')}
+            >
+              <IconDumbbell size={15} /> {todayEntry ? 'Open Today’s Workout' : 'Start Today’s Workout'}
+            </button>
+          )}
+        </div>
+
+        {/* Next workout */}
+        <div className="rounded-xl2 border border-border bg-panel p-5 flex flex-col h-full">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Next Workout</p>
+          {next ? (
+            <React.Fragment>
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className={cx('text-2xl font-bold', TYPE_META[next.type].text)}>{TYPE_META[next.type].label}</h2>
+              </div>
+              <p className="text-sm text-muted mb-4">{nextLabel} · {formatShortDate(next.date)}</p>
+              <button
+                type="button"
+                onClick={() => navigate('tracker')}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors mt-auto self-start"
+              >
+                View Exercises
+              </button>
+            </React.Fragment>
+          ) : <p className="text-sm text-muted">No upcoming workout found.</p>}
+        </div>
+
+        {/* Reminders */}
+        <div className="rounded-xl2 border border-border bg-panel p-5 flex flex-col h-full">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted mb-3 flex items-center gap-1.5">
+            <IconAlertTriangle size={13} className="text-faint" /> Reminders
+          </p>
+
+          <form
+            onSubmit={(e) => { e.preventDefault(); addCustomReminder(newReminderText); setNewReminderText(''); }}
+            className="flex items-center gap-2 mb-3"
+          >
+            <input
+              type="text"
+              value={newReminderText}
+              onChange={(e) => setNewReminderText(e.target.value)}
+              placeholder="Add a reminder…"
+              maxLength={200}
+              className="flex-1 min-w-0 rounded-lg border border-border2 bg-panel2 px-3 py-1.5 text-sm text-ink placeholder-faint focus:outline-none focus:ring-1 focus:ring-ink/30"
+            />
+            <button
+              type="submit"
+              disabled={!newReminderText.trim()}
+              className="shrink-0 inline-flex items-center justify-center h-8 w-8 rounded-lg bg-panel3 text-ink hover:bg-border2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              aria-label="Add reminder"
+            >
+              <IconPlus size={15} />
+            </button>
+          </form>
+
+          {(data.customReminders.length || reminders.length) ? (
+            <ul className="space-y-2.5 flex-1">
+              {data.customReminders.map(r => (
+                <li key={r.id} className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleCustomReminder(r.id)}
+                    className={cx('shrink-0 mt-0.5 h-4 w-4 rounded border flex items-center justify-center transition-colors', r.done ? 'bg-good border-good' : 'border-border2')}
+                    aria-label={r.done ? 'Mark reminder as not done' : 'Mark reminder as done'}
+                  >
+                    {r.done && <IconCheck size={11} className="text-white" />}
+                  </button>
+                  <span className={cx('text-sm leading-snug flex-1', r.done ? 'text-faint line-through' : 'text-ink')}>{r.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeCustomReminder(r.id)}
+                    className="shrink-0 text-faint hover:text-bad transition-colors"
+                    aria-label="Remove reminder"
+                  >
+                    <IconX size={13} />
+                  </button>
+                </li>
+              ))}
+              {reminders.map((r, i) => {
+                const rMeta = REMINDER_META[r.kind];
+                const RIco = rMeta.icon;
+                const content = (
+                  <React.Fragment>
+                    <RIco size={14} className={cx('shrink-0 mt-0.5', rMeta.text)} />
+                    <span className="text-sm text-ink leading-snug">{r.text}</span>
+                  </React.Fragment>
+                );
+                return (
+                  <li key={'auto-' + i} className="flex items-start gap-2">
+                    {r.kind === 'unfinished' ? (
+                      <button type="button" onClick={() => openSession(r.date, r.type)} className="flex items-start gap-2 text-left hover:opacity-80 transition-opacity">{content}</button>
+                    ) : r.kind === 'pain' ? (
+                      <button type="button" onClick={() => navigate('coach')} className="flex items-start gap-2 text-left hover:opacity-80 transition-opacity">{content}</button>
+                    ) : (
+                      <div className="flex items-start gap-2">{content}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">You’re all caught up — nothing needs attention right now.</p>
+          )}
+        </div>
+
+        {/* Coach pick -- scoped to today's scheduled workout */}
+        <div className={cx('rounded-xl2 border p-5 flex flex-col h-full', topRec ? REC_META[topRec.rec.status].border : 'border-border', topRec ? REC_META[topRec.rec.status].bg : '')}>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted mb-2 flex items-center gap-1.5">
+            <IconTarget size={13} className="text-faint" /> Coach Pick
+          </p>
+          {todayType === 'rest' ? (
+            <div className="flex items-center gap-2 flex-1">
+              <IconGauge size={18} className="text-rest shrink-0" />
+              <h2 className="text-lg font-bold text-ink">Rest up!</h2>
+            </div>
+          ) : topRec ? (
+            <React.Fragment>
+              <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                <h2 className="text-lg font-bold text-ink">{topRec.exercise.name}</h2>
+                <WorkoutBadge type={topRec.type} size="sm" />
+              </div>
+              <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold border mb-2.5 self-start', REC_META[topRec.rec.status].bg, REC_META[topRec.rec.status].text, REC_META[topRec.rec.status].border)}>
+                <span className={cx('h-1.5 w-1.5 rounded-full', REC_META[topRec.rec.status].dot)} />
+                {REC_META[topRec.rec.status].label}
+              </span>
+              <p className="text-sm text-ink leading-relaxed mb-4">{topRec.rec.reason}</p>
+              <button
+                type="button"
+                onClick={() => navigate('coach')}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors mt-auto self-start"
+              >
+                Open Overload Coach
+              </button>
+            </React.Fragment>
+          ) : (
+            <div className="flex items-center gap-2 flex-1">
+              <IconCheckCircle size={18} className="text-good shrink-0" />
+              <h2 className="text-lg font-bold text-ink">Keep same weights!</h2>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Calendar settings={data.settings} history={data.workoutHistory} onSelectDate={(iso, type) => { if (type !== 'rest') openSession(iso, type); }} />
+
+      <SectionCard title="Recently Updated" subtitle="Your latest weight and rep changes across all exercises">
+        {recents.length ? (
+          <ul className="divide-y divide-border">
+            {recents.map(r => (
+              <li key={r.exercise.id} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <WorkoutBadge type={r.type} size="sm" />
+                    <span className="text-sm font-medium text-ink truncate">{r.exercise.name}</span>
+                  </div>
+                  <p className="text-xs text-muted mt-0.5 truncate">{exerciseSummaryText(r.exercise)}</p>
+                </div>
+                <span className="text-xs text-faint shrink-0">{formatRelative(r.latest)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState small title="No changes yet" text="Log weights in Exercises and they’ll show up here." />
+        )}
+      </SectionCard>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * pages/WeightTracker.tsx
+ * ---------------------------------------------------------------------- */
+function exerciseLastUpdated(ex) {
+  const stamps = [ex.updatedAt, ...ex.sets.map(s => s.updatedAt)].filter(Boolean);
+  return stamps.length ? stamps.reduce((a, b) => (a > b ? a : b)) : null;
+}
+
+function cloneExercises(exercises) {
+  return exercises.map(e => ({ ...e, sets: e.sets.map(s => ({ ...s })) }));
+}
+
+const TABS = ['push', 'pull', 'legs'];
+
+function WeightTrackerViewRow({ ex, onChangeWeight, onChangeReps, onClearSet, onRemoveFromWorkout, flashMap }) {
+  const lastUpdated = exerciseLastUpdated(ex);
+  return (
+    <div className="rounded-xl border border-border bg-panel2 p-3.5 sm:p-4">
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <h3 className="text-sm font-semibold text-ink">{ex.name}</h3>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="text-[11px] text-faint text-right" title={lastUpdated ? formatExactTime(lastUpdated) : ''}>
+            {lastUpdated ? formatRelative(lastUpdated) : 'Never updated'}
+          </div>
+          <button
+            type="button"
+            onClick={onRemoveFromWorkout}
+            aria-label={'Remove ' + ex.name + ' from workout (move to bank)'}
+            title="Remove from workout — moves to Bank, doesn’t delete"
+            className="rounded-lg p-1 text-faint hover:text-ink hover:bg-panel3 transition-colors"
+          >
+            <IconArchive size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2.5">
+        {ex.sets.map((s, setIdx) => (
+          <div key={setIdx} className="relative group">
+            <SetField
+              set={s} unit={ex.unit} index={setIdx}
+              flashWeight={!!flashMap[ex.id + '-' + setIdx + '-weight']}
+              flashReps={!!flashMap[ex.id + '-' + setIdx + '-reps']}
+              onChangeWeight={(v) => onChangeWeight(ex.id, setIdx, v)}
+              onChangeReps={(v, w) => onChangeReps(ex.id, setIdx, v, w)}
+            />
+            {(s.weight != null || s.reps != null || s.warmupLabel) && (
+              <button
+                type="button"
+                onClick={() => onClearSet(ex.id, setIdx)}
+                aria-label={'Clear set ' + (setIdx + 1) + ' for ' + ex.name}
+                className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-panel3 border border-border2 text-faint hover:text-bad hover:border-bad/40 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                title="Clear set"
+              >
+                <IconX size={9} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WeightTrackerEditRow({ ex, index, count, onRename, onUnitChange, onAddSet, onRemoveSet, onMove, onDelete }) {
+  return (
+    <div className="rounded-xl border border-border2 bg-panel2 p-3.5 sm:p-4">
+      <div className="flex items-start gap-3">
+        <div className="flex flex-col items-center gap-0.5 pt-1 shrink-0">
+          <button type="button" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move up" className="text-faint hover:text-ink disabled:opacity-20 disabled:hover:text-faint transition-colors"><IconChevronUp size={15} /></button>
+          <IconGrip size={13} className="text-faint/50" />
+          <button type="button" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="Move down" className="text-faint hover:text-ink disabled:opacity-20 disabled:hover:text-faint transition-colors"><IconChevronDown size={15} /></button>
+        </div>
+
+        <div className="flex-1 min-w-0 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={ex.name}
+              onChange={(e) => onRename(e.target.value)}
+              maxLength={120}
+              aria-label="Exercise name"
+              className="flex-1 min-w-0 rounded-lg border border-border bg-panel3 px-2.5 py-1.5 text-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-ink/30"
+            />
+            <select
+              value={ex.unit}
+              onChange={(e) => onUnitChange(e.target.value)}
+              aria-label="Unit"
+              className="rounded-lg border border-border bg-panel3 px-2 py-1.5 text-xs text-ink focus:outline-none focus:ring-2 focus:ring-ink/30"
+            >
+              <option value="lb">lb</option>
+              <option value="kg">kg</option>
+            </select>
+            <button type="button" onClick={onDelete} aria-label={'Delete ' + ex.name} className="rounded-lg p-1.5 text-faint hover:text-bad hover:bg-bad/10 transition-colors shrink-0">
+              <IconTrash size={15} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] text-faint">{ex.sets.length} set{ex.sets.length === 1 ? '' : 's'}</span>
+            <button type="button" onClick={onAddSet} className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-ink bg-panel3 hover:bg-border2 rounded-md px-2 py-1 transition-colors">
+              <IconPlus size={11} /> Add set
+            </button>
+            <button type="button" disabled={ex.sets.length <= 1} onClick={onRemoveSet} className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-ink bg-panel3 hover:bg-border2 disabled:opacity-30 rounded-md px-2 py-1 transition-colors">
+              <IconMinus size={11} /> Remove set
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * components/ExerciseProgress.tsx -- "stock chart" style weight history.
+ * Pulls one data point per dated workout-history entry (the heaviest set
+ * logged that day for that exercise), independent from the live template
+ * numbers, so it reflects what was actually recorded over time.
+ * ---------------------------------------------------------------------- */
+function exerciseHistoryPoints(history, type, exerciseId, exerciseName) {
+  const points = [];
+  Object.values(history).forEach(entry => {
+    if (entry.type !== type) return;
+    const match = entry.exercises.find(e => e.exerciseId === exerciseId || e.name === exerciseName);
+    if (!match) return;
+    const weights = match.sets.map(s => s.weight).filter(w => typeof w === 'number');
+    if (!weights.length) return;
+    points.push({ date: entry.date, value: Math.max(...weights), completed: entry.status === 'completed' });
+  });
+  points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return points;
+}
+
+/** Small inline "sparkline" (list row) or a bigger annotated line chart
+ *  (expanded detail) depending on `big`. Pure SVG, no charting library. */
+function LineChart({ data, unit, big }) {
+  const width = big ? 640 : 108;
+  const height = big ? 160 : 34;
+  const padding = big ? 6 : 3;
+  const values = data.map(d => d.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const stepX = data.length > 1 ? (width - padding * 2) / (data.length - 1) : 0;
+  const pts = data.map((d, i) => ({
+    x: padding + i * stepX,
+    y: padding + (height - padding * 2) * (1 - (d.value - min) / range),
+    d,
+  }));
+  const trendUp = data[data.length - 1].value >= data[0].value;
+  const colorClass = trendUp ? 'text-good' : 'text-faint';
+  const linePoints = pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
+  const areaPoints = linePoints + ' ' + (width - padding).toFixed(1) + ',' + (height - padding).toFixed(1) + ' ' + padding.toFixed(1) + ',' + (height - padding).toFixed(1);
+
+  return (
+    <div className={big ? 'w-full' : 'shrink-0'}>
+      <svg viewBox={'0 0 ' + width + ' ' + height} width={width} height={height} className={cx(big ? 'w-full h-36' : '', 'overflow-visible')} preserveAspectRatio="none" aria-hidden="true">
+        {big && <polyline points={areaPoints} className={colorClass} fill="currentColor" opacity="0.08" stroke="none" />}
+        <polyline points={linePoints} fill="none" strokeWidth={big ? 2.5 : 1.75} className={colorClass} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+        {pts.map((p, i) => (
+          (big || i === pts.length - 1) && <circle key={i} cx={p.x} cy={p.y} r={i === pts.length - 1 ? (big ? 4 : 2.25) : 2} className={colorClass} fill="currentColor" />
+        ))}
+      </svg>
+      {big && (
+        <div className="flex items-center justify-between text-[11px] text-faint mt-1.5">
+          <span>{formatShortDate(data[0].date)}</span>
+          <span>Low {fmtNum(min)}{unit} · High {fmtNum(max)}{unit}</span>
+          <span>{formatShortDate(data[data.length - 1].date)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ExerciseProgressCard({ ex, type, history }) {
+  const [expanded, setExpanded] = useState(false);
+  const points = useMemo(() => exerciseHistoryPoints(history, type, ex.id, ex.name), [history, type, ex.id, ex.name]);
+  const last = points[points.length - 1];
+  const prev = points[points.length - 2];
+  const trend = last && prev ? compareTrend(last.value, prev.value) : 'neutral';
+  const delta = last && prev ? last.value - prev.value : 0;
+
+  return (
+    <div className="rounded-xl border border-border bg-panel2 p-3.5 sm:p-4">
+      <button
+        type="button"
+        onClick={() => setExpanded(v => !v)}
+        aria-expanded={expanded}
+        disabled={!points.length}
+        className="w-full flex items-center justify-between gap-3 text-left disabled:cursor-default"
+      >
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-ink truncate">{ex.name}</h3>
+          {last ? (
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <span className="text-lg font-bold text-ink">{fmtNum(last.value)}<span className="text-xs font-medium text-faint ml-0.5">{ex.unit}</span></span>
+              {prev && (
+                <span className={cx('inline-flex items-center gap-0.5 text-[11px] font-semibold', trend === 'up' ? 'text-good' : trend === 'down' ? 'text-faint' : 'text-muted')}>
+                  <TrendIndicator trend={trend} /> {delta > 0 ? '+' : ''}{fmtNum(delta)}{ex.unit}
+                </span>
+              )}
+              <span className="text-[11px] text-faint">{points.length} session{points.length === 1 ? '' : 's'} logged</span>
+            </div>
+          ) : (
+            <p className="text-xs text-faint mt-1">No history yet — logged sets from Start/Save Workout will show up here</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {points.length >= 2 && <LineChart data={points} unit={ex.unit} />}
+          {points.length >= 2 && <IconChevronDown size={16} className={cx('text-faint transition-transform', expanded && 'rotate-180')} />}
+        </div>
+      </button>
+
+      {expanded && points.length >= 2 && (
+        <div className="mt-4 pt-4 border-t border-border">
+          <LineChart data={points} unit={ex.unit} big />
+          <div className="mt-3 max-h-44 overflow-y-auto space-y-1 pr-1">
+            {points.slice().reverse().map((p, i) => (
+              <div key={p.date} className="flex items-center justify-between text-xs py-1">
+                <span className="text-muted">{formatShortDate(p.date)}</span>
+                <span className="flex items-center gap-1.5">
+                  {p.completed && <IconCheckCircle size={11} className="text-good" />}
+                  <span className="text-ink font-medium">{fmtNum(p.value)}{ex.unit}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WeightTracker() {
+  const { data, updateSetValue, clearSet, replaceTemplateExercises, setExerciseActive, deleteExercise } = useData();
+  const { push } = useToast();
+  const confirm = useConfirm();
+
+  const [activeType, setActiveType] = useState('push');
+  const [view, setView] = useState('log'); // 'log' | 'progress' | 'bank'
+  const [editMode, setEditMode] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [flashMap, setFlashMap] = useState({});
+
+  const template = data.workoutTemplates[activeType];
+  const meta = TYPE_META[activeType];
+
+  const flash = (key) => {
+    setFlashMap(m => ({ ...m, [key]: true }));
+    setTimeout(() => setFlashMap(m => { const n = { ...m }; delete n[key]; return n; }), 2600);
+  };
+
+  const switchTab = async (type) => {
+    if (type === activeType) return;
+    if (editMode && dirty) {
+      const ok = await confirm({ title: 'Discard unsaved changes?', message: 'Switching workouts will discard your unsaved exercise edits.', danger: true, confirmLabel: 'Discard' });
+      if (!ok) return;
+    }
+    setEditMode(false);
+    setDraft(null);
+    setActiveType(type);
+  };
+
+  const enterEdit = () => {
+    setDraft(cloneExercises(template.exercises));
+    setDirty(false);
+    setEditMode(true);
+  };
+
+  const cancelEdit = async () => {
+    if (dirty) {
+      const ok = await confirm({ title: 'Discard unsaved changes?', message: 'Your exercise, set, and ordering edits since you started editing will be discarded.', danger: true, confirmLabel: 'Discard' });
+      if (!ok) return;
+    }
+    setEditMode(false);
+    setDraft(null);
+  };
+
+  const saveEdit = () => {
+    const cleaned = draft.map(ex => ({ ...ex, name: ex.name.trim() || 'Exercise' }));
+    replaceTemplateExercises(activeType, cleaned);
+    setEditMode(false);
+    setDraft(null);
+    push('Exercise changes saved', { kind: 'success' });
+  };
+
+  const mutateDraft = (fn) => { setDraft(prev => fn(prev)); setDirty(true); };
+
+  const handleAddExercise = () => {
+    mutateDraft(prev => [...prev, { id: uid(), name: 'New Exercise', order: prev.length, unit: data.settings.weightUnit, updatedAt: null, active: true, sets: [makeSet(), makeSet(), makeSet()] }]);
+  };
+  const handleRename = (idx, name) => mutateDraft(prev => prev.map((e, i) => i === idx ? { ...e, name } : e));
+  const handleUnit = (idx, unit) => mutateDraft(prev => prev.map((e, i) => i === idx ? { ...e, unit } : e));
+  const handleAddSet = (idx) => mutateDraft(prev => prev.map((e, i) => i === idx ? { ...e, sets: [...e.sets, makeSet()] } : e));
+  const handleRemoveSet = (idx) => mutateDraft(prev => prev.map((e, i) => i === idx ? { ...e, sets: e.sets.slice(0, -1) } : e));
+  const handleMove = (idx, dir) => mutateDraft(prev => {
+    const next = prev.slice();
+    const target = idx + dir;
+    if (target < 0 || target >= next.length) return prev;
+    [next[idx], next[target]] = [next[target], next[idx]];
+    return next;
+  });
+  const handleDelete = async (idx) => {
+    const ok = await confirm({ title: 'Delete this exercise?', message: 'This removes "' + draft[idx].name + '" from your ' + meta.label + ' workout. Its past history entries are kept.', danger: true, confirmLabel: 'Delete' });
+    if (!ok) return;
+    mutateDraft(prev => prev.filter((_, i) => i !== idx));
+  };
+
+  const onChangeWeight = (exerciseId, setIdx, value) => {
+    updateSetValue(activeType, exerciseId, setIdx, 'weight', value);
+    flash(exerciseId + '-' + setIdx + '-weight');
+  };
+  const onChangeReps = (exerciseId, setIdx, value, warmup) => {
+    updateSetValue(activeType, exerciseId, setIdx, 'reps', value);
+    updateSetValue(activeType, exerciseId, setIdx, 'warmupLabel', warmup);
+    flash(exerciseId + '-' + setIdx + '-reps');
+  };
+  const onClearSet = (exerciseId, setIdx) => {
+    clearSet(activeType, exerciseId, setIdx);
+    push('Set cleared', { kind: 'default', duration: 1800 });
+  };
+
+  /* ---- exercise bank: remove from today's rotation without deleting it ---- */
+  const onRemoveFromWorkout = (exerciseId, name) => {
+    setExerciseActive(activeType, exerciseId, false);
+    push('"' + name + '" moved to the bank — find it under the Bank tab', { kind: 'default' });
+  };
+  const onAddBackToWorkout = (exerciseId, name) => {
+    setExerciseActive(activeType, exerciseId, true);
+    push('"' + name + '" added back to ' + meta.label, { kind: 'success' });
+  };
+  const onDeletePermanently = async (exerciseId, name) => {
+    const ok = await confirm({ title: 'Delete this exercise?', message: 'This permanently removes "' + name + '" from your ' + meta.label + ' workout and bank. Its past history entries are kept.', danger: true, confirmLabel: 'Delete' });
+    if (!ok) return;
+    deleteExercise(activeType, exerciseId);
+    push('Exercise deleted', { kind: 'default' });
+  };
+
+  const activeExercises = template.exercises.filter(ex => ex.active !== false);
+  const bankedExercises = template.exercises.filter(ex => ex.active === false);
+  const list = editMode ? draft : activeExercises;
+
+  return (
+    <div className="space-y-5 animate-fadeIn">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink">Exercises</h1>
+          <p className="text-sm text-muted mt-0.5">Track weight and reps for every set, or edit your exercise list.</p>
+        </div>
+        {view === 'progress' ? null : !editMode ? (
+          <button type="button" onClick={enterEdit} className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors">
+            <IconEdit size={15} /> Edit Exercises
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={cancelEdit} className="rounded-lg px-3.5 py-2 text-sm font-medium text-muted hover:text-ink hover:bg-panel3 transition-colors">Cancel</button>
+            <button type="button" onClick={saveEdit} className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-good text-bg hover:brightness-110 transition-colors"><IconCheck size={15} /> Save Changes</button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Segmented tabs */}
+        <div className="inline-flex rounded-xl border border-border bg-panel p-1 gap-1">
+          {TABS.map(t => {
+            const m = TYPE_META[t];
+            const active = activeType === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => switchTab(t)}
+                className={cx('px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors', active ? cx(m.text, m.soft) : 'text-muted hover:text-ink')}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Log vs Progress vs Bank view toggle */}
+        <div className="inline-flex rounded-xl border border-border bg-panel p-1 gap-1">
+          {[{ id: 'log', label: 'Log' }, { id: 'progress', label: 'Progress' }, { id: 'bank', label: 'Bank' }].map(v => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setView(v.id)}
+              className={cx('px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5', view === v.id ? 'bg-panel3 text-ink' : 'text-muted hover:text-ink')}
+            >
+              {v.id === 'progress' && <IconTrendingUp size={14} />}
+              {v.id === 'bank' && <IconArchive size={14} />}
+              {v.label}
+              {v.id === 'bank' && bankedExercises.length > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[16px] h-4 rounded-full bg-panel3 text-[10px] font-bold text-muted px-1">{bankedExercises.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view === 'log' && editMode && (
+        <div className="rounded-lg border border-warn/30 bg-warn/10 px-3.5 py-2.5 text-xs text-warn flex items-center gap-2">
+          <IconInfo size={14} /> Editing exercise structure for {meta.label}. Weight and rep entry is paused until you save or cancel.
+        </div>
+      )}
+
+      {view === 'log' && (
+        <div className="space-y-3">
+          {list.map((ex, idx) => editMode ? (
+            <WeightTrackerEditRow
+              key={ex.id} ex={ex} index={idx} count={list.length}
+              onRename={(v) => handleRename(idx, v)}
+              onUnitChange={(v) => handleUnit(idx, v)}
+              onAddSet={() => handleAddSet(idx)}
+              onRemoveSet={() => handleRemoveSet(idx)}
+              onMove={(dir) => handleMove(idx, dir)}
+              onDelete={() => handleDelete(idx)}
+            />
+          ) : (
+            <WeightTrackerViewRow
+              key={ex.id} ex={ex}
+              onChangeWeight={onChangeWeight} onChangeReps={onChangeReps} onClearSet={onClearSet}
+              onRemoveFromWorkout={() => onRemoveFromWorkout(ex.id, ex.name)}
+              flashMap={flashMap}
+            />
+          ))}
+
+          {editMode && (
+            <button type="button" onClick={handleAddExercise} className="w-full rounded-xl border border-dashed border-border2 py-3 text-sm font-medium text-muted hover:text-ink hover:border-border2 hover:bg-panel2 transition-colors flex items-center justify-center gap-1.5">
+              <IconPlus size={15} /> Add Exercise
+            </button>
+          )}
+
+          {!list.length && !editMode && bankedExercises.length > 0 && (
+            <EmptyState
+              icon={IconArchive}
+              title="Nothing active right now"
+              text={'Every ' + meta.label + ' exercise is currently in your bank.'}
+              action={<button type="button" onClick={() => setView('bank')} className="text-sm font-semibold text-ink underline underline-offset-2">Go to Bank</button>}
+            />
+          )}
+
+          {!list.length && !editMode && !bankedExercises.length && (
+            <EmptyState
+              title="No exercises yet"
+              text={'Add exercises to your ' + meta.label + ' day to start tracking weights and reps.'}
+              action={<button type="button" onClick={enterEdit} className="text-sm font-semibold text-ink underline underline-offset-2">Add your first exercise</button>}
+            />
+          )}
+        </div>
+      )}
+
+      {view === 'progress' && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted -mt-1">One point per logged workout day (heaviest set that session), like a stock chart. Tap a card to see the full history.</p>
+          {template.exercises.map(ex => (
+            <ExerciseProgressCard key={ex.id} ex={ex} type={activeType} history={data.workoutHistory} />
+          ))}
+          {!template.exercises.length && (
+            <EmptyState
+              icon={IconTrendingUp}
+              title="No exercises yet"
+              text={'Add exercises to your ' + meta.label + ' day first, then log workouts to see progress here.'}
+            />
+          )}
+        </div>
+      )}
+
+      {view === 'bank' && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted -mt-1">Exercises you’ve taken out of {meta.label} rotation (e.g. skipping Squat one leg day) live here — their sets, weights, and Overload Coach settings are kept exactly as they were, and none of it counts toward reminders or recommendations while parked.</p>
+          {bankedExercises.map(ex => (
+            <div key={ex.id} className="rounded-xl border border-border bg-panel2 p-3.5 sm:p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-ink truncate">{ex.name}</h3>
+                <p className="text-xs text-faint mt-0.5 truncate">{exerciseSummaryText(ex)}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onAddBackToWorkout(ex.id, ex.name)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors"
+                >
+                  <IconPlus size={13} /> Add back
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeletePermanently(ex.id, ex.name)}
+                  aria-label={'Permanently delete ' + ex.name}
+                  className="rounded-lg p-1.5 text-faint hover:text-bad hover:bg-bad/10 transition-colors"
+                  title="Delete permanently"
+                >
+                  <IconTrash size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+          {!bankedExercises.length && (
+            <EmptyState
+              icon={IconArchive}
+              title="Your bank is empty"
+              text={'Remove an exercise from ' + meta.label + ' (tap the archive icon on its card in Log) and it’ll show up here, ready to add back any time.'}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * pages/OverloadCoach.tsx -- Progressive Overload Coach. Real, deterministic
+ * recommendations computed from saved workout history (see
+ * lib/overloadCoach.ts above). Never touches weights automatically; every
+ * card is Apply-or-Dismiss, and every claim in a card is traceable to the
+ * numbers shown on that same card.
+ * ---------------------------------------------------------------------- */
+function ProgressBarMini({ done, target }) {
+  if (target == null || target <= 0) return null;
+  const pct = Math.max(0, Math.min(100, Math.round((done / target) * 100)));
+  return (
+    <div>
+      <div className="flex items-center justify-between text-[11px] text-faint mb-1">
+        <span>Progress toward trigger</span>
+        <span className="font-medium text-muted">{done}/{target} target working reps</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-panel3 overflow-hidden">
+        <div className="h-full rounded-full bg-good transition-all" style={{ width: pct + '%' }} />
+      </div>
+    </div>
+  );
+}
+
+function ExerciseProgressionSettingsPanel({ exercise, type }) {
+  const { setExerciseProgression, setExerciseSetRole } = useData();
+  const p = exercise.progression || defaultExerciseProgression();
+  const field = (key, value) => setExerciseProgression(type, exercise.id, { [key]: value === '' ? null : value });
+  const numField = (key, raw) => field(key, raw === '' ? null : Number(raw));
+
+  return (
+    <div className="mt-4 pt-4 border-t border-border space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Weight increment</span>
+          <input type="number" min="0" step="any" placeholder="global default" value={p.increment ?? ''} onChange={e => numField('increment', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Rep target (trigger)</span>
+          <input type="number" min="1" step="1" placeholder="global default" value={p.repTarget ?? ''} onChange={e => numField('repTarget', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Minimum acceptable reps</span>
+          <input type="number" min="0" step="1" placeholder="global default" value={p.minAcceptableReps ?? ''} onChange={e => numField('minAcceptableReps', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Successful workouts required</span>
+          <select value={p.successfulWorkoutsRequired ?? ''} onChange={e => numField('successfulWorkoutsRequired', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30">
+            <option value="">Global default</option>
+            <option value="1">1 workout</option>
+            <option value="2">2 consecutive workouts</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Plateau Watch after</span>
+          <input type="number" min="1" step="1" placeholder="global default" value={p.plateauWatchThreshold ?? ''} onChange={e => numField('plateauWatchThreshold', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Progression Review after</span>
+          <input type="number" min="1" step="1" placeholder="global default" value={p.progressionReviewThreshold ?? ''} onChange={e => numField('progressionReviewThreshold', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Target RIR low</span>
+          <input type="number" min="0" step="1" placeholder="global default" value={p.targetRIRLow ?? ''} onChange={e => numField('targetRIRLow', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Target RIR high</span>
+          <input type="number" min="0" step="1" placeholder="global default" value={p.targetRIRHigh ?? ''} onChange={e => numField('targetRIRHigh', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Movement type</span>
+          <select value={p.movementType ?? ''} onChange={e => field('movementType', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30">
+            <option value="">Not set</option>
+            <option value="compound">Compound</option>
+            <option value="isolation">Isolation</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="block text-[11px] text-faint mb-1">Progression method</span>
+          <select value={p.progressionMethod ?? ''} onChange={e => field('progressionMethod', e.target.value)}
+            className="w-full rounded-lg border border-border bg-panel3 px-2 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30">
+            <option value="">Global default</option>
+            <option value="double">Double Progression</option>
+            <option value="weight">Weight Progression</option>
+            <option value="rep">Rep Progression</option>
+          </select>
+        </label>
+      </div>
+
+      <div>
+        <span className="block text-[11px] text-faint mb-1.5">Set roles (which sets count toward progression)</span>
+        <div className="flex flex-wrap gap-2">
+          {exercise.sets.map((s, i) => (
+            <div key={i} className="flex items-center gap-1.5 rounded-lg border border-border bg-panel3 px-2 py-1">
+              <span className="text-[11px] text-faint">Set {i + 1}</span>
+              <select
+                value={getSetRole(exercise, i)}
+                onChange={e => setExerciseSetRole(type, exercise.id, i, e.target.value)}
+                className="bg-transparent text-xs text-ink focus:outline-none"
+              >
+                <option value="warmup">Warm-up</option>
+                <option value="working">Working</option>
+                <option value="backoff">Back-off</option>
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RecommendationCard({ exercise, type }) {
+  const { data, recordDecision } = useData();
+  const { push } = useToast();
+  const [showSettings, setShowSettings] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+
+  const rec = useMemo(() => computeExerciseRecommendation(exercise, type, data.workoutHistory, data.settings.progression), [exercise, type, data.workoutHistory, data.settings.progression]);
+  const meta = REC_META[rec.status];
+  const confMeta = CONFIDENCE_META[rec.confidence];
+  const decisionRecord = data.overloadCoach.decisions[exercise.id];
+  const fingerprint = recommendationFingerprint(rec);
+  const isDecided = decisionRecord && decisionRecord.fingerprint === fingerprint;
+  const points = useMemo(() => exerciseHistoryPoints(data.workoutHistory, type, exercise.id, exercise.name), [data.workoutHistory, type, exercise.id, exercise.name]);
+
+  const handleApply = () => {
+    recordDecision(rec, 'accepted');
+    push('Applied — pre-filled for your next ' + exercise.name + ' session', { kind: 'success' });
+  };
+  const handleDismiss = () => {
+    recordDecision(rec, 'dismissed');
+    push('Recommendation dismissed', { kind: 'default' });
+  };
+
+  return (
+    <div className={cx('rounded-xl2 border p-4 sm:p-5', meta.border, 'bg-panel')}>
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <h3 className="text-base font-semibold text-ink">{exercise.name}</h3>
+            <WorkoutBadge type={type} size="sm" />
+          </div>
+          <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold border', meta.bg, meta.text, meta.border)}>
+            <span className={cx('h-1.5 w-1.5 rounded-full', meta.dot)} />
+            {meta.label}
+            {rec.status === 'paused' && <IconAlertTriangle size={11} />}
+          </span>
+        </div>
+        <div className="text-right shrink-0">
+          {rec.currentWeight != null && <div className="text-lg font-bold text-ink">{fmtNum(rec.currentWeight)}{rec.unit}</div>}
+          <div className={cx('text-[11px] font-medium flex items-center gap-1 justify-end', confMeta.text)}><IconGauge size={11} /> {confMeta.label}</div>
+        </div>
+      </div>
+
+      {rec.workingSetResults.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-3">
+          {rec.workingSetResults.map((r, i) => (
+            <div key={i} className="rounded-lg bg-panel2 border border-border px-2.5 py-1.5 text-xs">
+              <span className="text-faint">{r.label}: </span>
+              <span className="font-semibold text-ink">{fmtNum(r.weight)}{rec.unit} × {r.reps}</span>
+            </div>
+          ))}
+          <div className="rounded-lg bg-panel2 border border-border px-2.5 py-1.5 text-xs">
+            <span className="text-faint">Target range: </span>
+            <span className="font-semibold text-ink">{rec.minAcceptable}–{rec.repTarget} reps</span>
+          </div>
+        </div>
+      )}
+
+      {rec.progress && <div className="mb-3"><ProgressBarMini done={rec.progress.done} target={rec.progress.target} /></div>}
+
+      <p className="text-sm text-ink leading-relaxed mb-3">{rec.reason}</p>
+
+      {(rec.suggestedWeight != null) && (
+        <div className={cx('rounded-lg px-3 py-2 text-sm font-semibold mb-3', meta.bg, meta.text)}>
+          Suggested next session: {fmtNum(rec.suggestedWeight)}{rec.unit}
+          {rec.suggestedRepLow != null && ' · aim for ' + rec.suggestedRepLow + (rec.suggestedRepHigh && rec.suggestedRepHigh !== rec.suggestedRepLow ? '–' + rec.suggestedRepHigh : '') + ' clean reps'}
+        </div>
+      )}
+
+      {rec.recentWorkouts && rec.recentWorkouts.length > 0 && (
+        <button type="button" onClick={() => setShowHistory(v => !v)} className="text-[11px] text-faint hover:text-muted mb-3 flex items-center gap-1">
+          Recent performance: {rec.recentWorkouts.map(w => fmtNum(w.totalReps)).join(' → ')} total working reps
+          <IconChevronDown size={11} className={cx('transition-transform', showHistory && 'rotate-180')} />
+        </button>
+      )}
+      {showHistory && points.length >= 2 && (
+        <div className="mb-3 rounded-lg bg-panel2 border border-border p-3">
+          <LineChart data={points} unit={rec.unit} big />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border text-[11px] text-faint">
+        <span>{rec.workoutsAtCurrentWeight} workout{rec.workoutsAtCurrentWeight === 1 ? '' : 's'} at current weight · generated {formatRelative(rec.generatedAt)}</span>
+        <button type="button" onClick={() => setShowSettings(v => !v)} className="text-faint hover:text-ink font-medium flex items-center gap-1">
+          Exercise settings <IconChevronDown size={11} className={cx('transition-transform', showSettings && 'rotate-180')} />
+        </button>
+      </div>
+
+      {showSettings && <ExerciseProgressionSettingsPanel exercise={exercise} type={type} />}
+
+      <div className="flex items-center gap-2 mt-4">
+        {isDecided ? (
+          <span className={cx('text-xs font-medium flex items-center gap-1.5', decisionRecord.decision === 'accepted' ? 'text-good' : 'text-faint')}>
+            <IconCheckCircle size={13} /> {decisionRecord.decision === 'accepted' ? 'Applied' : 'Dismissed'} {formatRelative(decisionRecord.at)}
+          </span>
+        ) : (
+          <React.Fragment>
+            {rec.suggestedWeight != null && (
+              <button type="button" onClick={handleApply} className="rounded-lg px-3.5 py-2 text-sm font-semibold bg-good text-bg hover:brightness-110 transition-colors">
+                Apply Recommendation
+              </button>
+            )}
+            <button type="button" onClick={handleDismiss} className="rounded-lg px-3.5 py-2 text-sm font-medium text-muted hover:text-ink hover:bg-panel3 transition-colors">
+              Dismiss
+            </button>
+          </React.Fragment>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OverloadCoachPage() {
+  const { data } = useData();
+  const [activeType, setActiveType] = useState('push');
+  const template = data.workoutTemplates[activeType];
+  const meta = TYPE_META[activeType];
+  // Banked exercises don't get recommendations while you're not doing them.
+  const activeExercises = template.exercises.filter(ex => ex.active !== false);
+
+  return (
+    <div className="space-y-5 animate-fadeIn">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink">Overload Coach</h1>
+        <p className="text-sm text-muted mt-0.5">Real recommendations from your saved workout history — never automatic. Review each one and Apply or Dismiss it yourself.</p>
+      </div>
+
+      <div className="inline-flex rounded-xl border border-border bg-panel p-1 gap-1">
+        {TABS.map(t => {
+          const m = TYPE_META[t];
+          const active = activeType === t;
+          return (
+            <button key={t} type="button" onClick={() => setActiveType(t)}
+              className={cx('px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors', active ? cx(m.text, m.soft) : 'text-muted hover:text-ink')}>
+              {m.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-4">
+        {activeExercises.map(ex => <RecommendationCard key={ex.id} exercise={ex} type={activeType} />)}
+        {!activeExercises.length && !template.exercises.length && (
+          <EmptyState icon={IconTarget} title="No exercises yet" text={'Add exercises to your ' + meta.label + ' day in Exercises first.'} />
+        )}
+        {!activeExercises.length && template.exercises.length > 0 && (
+          <EmptyState icon={IconArchive} title="Nothing active right now" text={'Every ' + meta.label + ' exercise is currently in your bank — recommendations resume once you add one back in Exercises.'} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * pages/History.tsx
+ * ---------------------------------------------------------------------- */
+function groupHistoryByMonth(history) {
+  const entries = Object.values(history).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const groups = [];
+  let currentKey = null, currentGroup = null;
+  entries.forEach(e => {
+    const d = parseISODate(e.date);
+    const key = d.getFullYear() + '-' + d.getMonth();
+    if (key !== currentKey) {
+      currentKey = key;
+      currentGroup = { label: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), entries: [] };
+      groups.push(currentGroup);
+    }
+    currentGroup.entries.push(e);
+  });
+  return groups;
+}
+
+function historySetsSummary(entry) {
+  const totalSets = entry.exercises.reduce((sum, ex) => sum + ex.sets.filter(s => s.weight != null || s.reps != null).length, 0);
+  return totalSets + (totalSets === 1 ? ' set logged' : ' sets logged') + ' across ' + entry.exercises.length + ' exercise' + (entry.exercises.length === 1 ? '' : 's');
+}
+
+function History({ openSession }) {
+  const { data, deleteHistoryEntry } = useData();
+  const { push } = useToast();
+  const confirm = useConfirm();
+  const groups = useMemo(() => groupHistoryByMonth(data.workoutHistory), [data.workoutHistory]);
+
+  const handleDelete = async (entry, e) => {
+    e.stopPropagation();
+    const ok = await confirm({ title: 'Delete this workout?', message: 'This permanently removes the record for ' + formatShortDate(entry.date) + '.', danger: true, confirmLabel: 'Delete' });
+    if (!ok) return;
+    deleteHistoryEntry(entry.date);
+    push('Workout deleted', { kind: 'default' });
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink">History</h1>
+        <p className="text-sm text-muted mt-0.5">Every workout you’ve logged, organized by date. Editing current weights never overwrites these records.</p>
+      </div>
+
+      {!groups.length ? (
+        <EmptyState
+          icon={IconClock}
+          title="No workouts logged yet"
+          text="Open a Push, Pull, or Legs day from the Home calendar and hit Start Workout to begin your history."
+        />
+      ) : (
+        <div className="space-y-7">
+          {groups.map(group => (
+            <div key={group.label}>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-faint mb-2.5">{group.label}</h2>
+              <div className="space-y-2.5">
+                {group.entries.map(entry => {
+                  const meta = TYPE_META[entry.type];
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => openSession(entry.date, entry.type)}
+                      className="w-full text-left rounded-xl2 border border-border bg-panel hover:border-border2 hover:bg-panel2 transition-colors p-4 flex items-center gap-4"
+                    >
+                      <div className={cx('h-11 w-11 rounded-xl flex flex-col items-center justify-center shrink-0 border', meta.soft, meta.border)}>
+                        <span className={cx('text-[10px] font-bold uppercase', meta.text)}>{parseISODate(entry.date).toLocaleDateString(undefined, { month: 'short' })}</span>
+                        <span className={cx('text-sm font-bold leading-none', meta.text)}>{parseISODate(entry.date).getDate()}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-ink">{formatDayLabel(entry.date)}</span>
+                          <WorkoutBadge type={entry.type} size="sm" />
+                          {entry.status === 'completed' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-good"><IconCheckCircle size={12} /> Completed</span>
+                          ) : (
+                            <span className="text-[11px] font-medium text-faint">In progress</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted mt-1 truncate">{historySetsSummary(entry)}</p>
+                        {entry.notes && <p className="text-xs text-faint mt-0.5 truncate italic">"{entry.notes}"</p>}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="text-[11px] text-faint hidden sm:inline mr-1">{formatRelative(entry.completedAt || entry.updatedAt)}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleDelete(entry, e)}
+                          aria-label={'Delete workout on ' + formatShortDate(entry.date)}
+                          className="rounded-lg p-2 text-faint hover:text-bad hover:bg-bad/10 transition-colors"
+                        >
+                          <IconTrash size={15} />
+                        </button>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * pages/Settings.tsx
+ * ---------------------------------------------------------------------- */
+function CycleSlotEditor({ cycle, onChange }) {
+  const setSlot = (idx, type) => onChange(cycle.map((c, i) => i === idx ? type : c));
+  const addSlot = () => onChange([...cycle, 'rest']);
+  const removeSlot = (idx) => { if (cycle.length > 1) onChange(cycle.filter((_, i) => i !== idx)); };
+  const move = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= cycle.length) return;
+    const next = cycle.slice();
+    [next[idx], next[target]] = [next[target], next[idx]];
+    onChange(next);
+  };
+
+  return (
+    <div className="space-y-2">
+      {cycle.map((type, idx) => {
+        const m = TYPE_META[type];
+        return (
+          <div key={idx} className="flex items-center gap-2">
+            <span className="text-xs text-faint w-5 text-right shrink-0">{idx + 1}</span>
+            <select
+              value={type}
+              onChange={(e) => setSlot(idx, e.target.value)}
+              aria-label={'Cycle day ' + (idx + 1)}
+              className={cx('flex-1 rounded-lg border bg-panel2 px-2.5 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ink/30', m.border, m.text)}
+            >
+              <option value="push">Push</option>
+              <option value="pull">Pull</option>
+              <option value="legs">Legs</option>
+              <option value="rest">Rest</option>
+            </select>
+            <button type="button" disabled={idx === 0} onClick={() => move(idx, -1)} aria-label="Move up" className="text-faint hover:text-ink disabled:opacity-20 transition-colors"><IconChevronUp size={16} /></button>
+            <button type="button" disabled={idx === cycle.length - 1} onClick={() => move(idx, 1)} aria-label="Move down" className="text-faint hover:text-ink disabled:opacity-20 transition-colors"><IconChevronDown size={16} /></button>
+            <button type="button" disabled={cycle.length <= 1} onClick={() => removeSlot(idx)} aria-label="Remove day" className="text-faint hover:text-bad disabled:opacity-20 transition-colors"><IconX size={16} /></button>
+          </div>
+        );
+      })}
+      <button type="button" onClick={addSlot} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-ink bg-panel2 hover:bg-panel3 rounded-md px-2.5 py-1.5 transition-colors">
+        <IconPlus size={12} /> Add day to cycle
+      </button>
+    </div>
+  );
+}
+
+function Settings() {
+  const { data, setSettings, setData, setGlobalProgressionSettings } = useData();
+  const { push } = useToast();
+  const confirm = useConfirm();
+  const fileInputRef = useRef(null);
+
+  const [anchorDraft, setAnchorDraft] = useState(data.settings.anchorDate);
+  const [cycleDraft, setCycleDraft] = useState(data.settings.cycle);
+  const cycleDirty = JSON.stringify(cycleDraft) !== JSON.stringify(data.settings.cycle) || anchorDraft !== data.settings.anchorDate;
+
+  useEffect(() => { setAnchorDraft(data.settings.anchorDate); setCycleDraft(data.settings.cycle); }, [data.settings.anchorDate, data.settings.cycle]);
+
+  const handleUnitChange = (unit) => { setSettings({ weightUnit: unit }); push('Default unit set to ' + unit, { kind: 'success' }); };
+
+  const saveCycle = () => {
+    if (!anchorDraft) { push('Please choose an anchor date', { kind: 'error' }); return; }
+    if (!cycleDraft.length) { push('Cycle needs at least one day', { kind: 'error' }); return; }
+    setSettings({ anchorDate: anchorDraft, cycle: cycleDraft });
+    push('Workout cycle updated', { kind: 'success' });
+  };
+  const resetCycle = () => { setAnchorDraft(DEFAULT_ANCHOR); setCycleDraft([...DEFAULT_CYCLE]); };
+
+  const handleExport = () => {
+    downloadJSON('ppl-tracker-backup-' + todayISO() + '.json', data);
+    push('Backup exported', { kind: 'success' });
+  };
+
+  const handleImportClick = () => fileInputRef.current && fileInputRef.current.click();
+
+  const handleImportFile = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await readFileAsText(file);
+      const parsed = JSON.parse(text);
+      const validation = validateImport(parsed);
+      if (!validation.ok) {
+        push('Import failed: ' + validation.reason, { kind: 'error', duration: 5000 });
+        return;
+      }
+      const ok = await confirm({ title: 'Replace all current data?', message: 'Importing this backup will overwrite your current settings, exercises, and history. This cannot be undone.', danger: true, confirmLabel: 'Import & Replace' });
+      if (!ok) return;
+      const sanitized = sanitize(parsed);
+      setData(sanitized);
+      push('Data imported successfully', { kind: 'success' });
+    } catch (err) {
+      push('Import failed: file is not valid JSON', { kind: 'error', duration: 5000 });
+    }
+  };
+
+  const handleReset = async () => {
+    const ok = await confirm({ title: 'Reset all data?', message: 'This permanently deletes every exercise, weight, and workout record and restores the default Push/Pull/Legs starter setup. Consider exporting a backup first.', danger: true, confirmLabel: 'Reset Everything' });
+    if (!ok) return;
+    setData(defaultData());
+    push('All data has been reset', { kind: 'default' });
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn max-w-2xl">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-ink">Settings</h1>
+        <p className="text-sm text-muted mt-0.5">Manage units, your workout cycle, and your data.</p>
+      </div>
+
+      <SectionCard title="Weight Unit" subtitle="Default unit used for new exercises">
+        <div className="inline-flex rounded-xl border border-border bg-panel2 p-1 gap-1">
+          {['lb', 'kg'].map(u => (
+            <button
+              key={u} type="button" onClick={() => handleUnitChange(u)}
+              className={cx('px-5 py-1.5 rounded-lg text-sm font-semibold transition-colors', data.settings.weightUnit === u ? 'bg-panel3 text-ink' : 'text-muted hover:text-ink')}
+            >
+              {u === 'lb' ? 'Pounds (lb)' : 'Kilograms (kg)'}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-faint mt-2.5">Individual exercises can override this in Exercises → Edit Exercises.</p>
+      </SectionCard>
+
+      <SectionCard title="Workout Cycle" subtitle="Anchor date and the repeating Push/Pull/Legs/Rest sequence">
+        <div className="mb-4">
+          <label htmlFor="anchor-date" className="block text-xs font-medium text-muted mb-1.5">Anchor date (this date = day 1 of the cycle below)</label>
+          <input
+            id="anchor-date" type="date" value={anchorDraft}
+            onChange={(e) => setAnchorDraft(e.target.value)}
+            className="rounded-lg border border-border bg-panel2 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30"
+          />
+        </div>
+        <label className="block text-xs font-medium text-muted mb-1.5">Cycle order</label>
+        <CycleSlotEditor cycle={cycleDraft} onChange={setCycleDraft} />
+        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-border">
+          <button type="button" onClick={resetCycle} className="text-xs font-medium text-muted hover:text-ink transition-colors">Reset to default PPL cycle</button>
+          <button
+            type="button" onClick={saveCycle} disabled={!cycleDirty}
+            className="ml-auto rounded-lg px-3.5 py-2 text-sm font-semibold bg-ink text-bg hover:bg-white disabled:opacity-30 disabled:hover:bg-ink transition-colors"
+          >
+            Save Cycle Settings
+          </button>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Progressive Overload Coach" subtitle="Global defaults for recommendations — any exercise can override these individually in Overload Coach">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Rep target (increase trigger)</span>
+            <input type="number" min="1" step="1" value={data.settings.progression.repTarget}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ repTarget: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Minimum acceptable reps</span>
+            <input type="number" min="0" step="1" value={data.settings.progression.minAcceptableReps}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ minAcceptableReps: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Default weight increment</span>
+            <input type="number" min="0" step="any" value={data.settings.progression.increment}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ increment: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Successful workouts required</span>
+            <select value={data.settings.progression.successfulWorkoutsRequired}
+              onChange={e => setGlobalProgressionSettings({ successfulWorkoutsRequired: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30">
+              <option value="1">One successful workout</option>
+              <option value="2">Two consecutive workouts</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Plateau Watch after</span>
+            <input type="number" min="1" step="1" value={data.settings.progression.plateauWatchThreshold}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ plateauWatchThreshold: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Progression Review after</span>
+            <input type="number" min="1" step="1" value={data.settings.progression.progressionReviewThreshold}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ progressionReviewThreshold: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Target RIR (low)</span>
+            <input type="number" min="0" step="1" value={data.settings.progression.targetRIRLow}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ targetRIRLow: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Target RIR (high)</span>
+            <input type="number" min="0" step="1" value={data.settings.progression.targetRIRHigh}
+              onChange={e => e.target.value !== '' && setGlobalProgressionSettings({ targetRIRHigh: Number(e.target.value) })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30" />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] text-faint mb-1">Progression method</span>
+            <select value={data.settings.progression.progressionMethod}
+              onChange={e => setGlobalProgressionSettings({ progressionMethod: e.target.value })}
+              className="w-full rounded-lg border border-border bg-panel2 px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/30">
+              <option value="double">Double Progression</option>
+              <option value="weight">Weight Progression</option>
+              <option value="rep">Rep Progression</option>
+            </select>
+          </label>
+        </div>
+        <p className="text-xs text-faint mt-3">Recommendations never change your weights automatically — they only ever suggest, and you Apply or Dismiss each one yourself in Overload Coach.</p>
+      </SectionCard>
+
+      <SectionCard title="Backup & Restore" subtitle="Export your data or restore it from a previous export">
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" onClick={handleExport} className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors">
+            <IconDownload size={15} /> Export JSON Backup
+          </button>
+          <button type="button" onClick={handleImportClick} className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-panel3 text-ink hover:bg-border2 transition-colors">
+            <IconUpload size={15} /> Import Backup
+          </button>
+          <input ref={fileInputRef} type="file" accept="application/json,.json" className="hidden" onChange={handleImportFile} aria-hidden="true" tabIndex={-1} />
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Danger Zone" className="border-bad/25">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-sm text-muted max-w-sm">Permanently erase all exercises, weights, and workout history and start fresh.</p>
+          <button type="button" onClick={handleReset} className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold bg-bad/15 text-bad border border-bad/30 hover:bg-bad/25 transition-colors shrink-0">
+            <IconTrash size={15} /> Reset All Data
+          </button>
+        </div>
+      </SectionCard>
+
+      <p className="text-xs text-faint text-center pb-4">All data is stored locally in this browser via localStorage — nothing is sent to a server.</p>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------- *
+ * App.tsx -- lightweight hash router (no external router dependency),
+ * top-level providers, loading state, and the workout-session modal host.
+ * ---------------------------------------------------------------------- */
+const VALID_ROUTES = ['dashboard', 'tracker', 'coach', 'history', 'settings'];
+
+function useHashRoute() {
+  const parse = () => {
+    const raw = (location.hash || '').replace('#', '').split('?')[0];
+    return VALID_ROUTES.includes(raw) ? raw : 'dashboard';
+  };
+  const [route, setRoute] = useState(parse);
+  useEffect(() => {
+    const onHash = () => setRoute(parse());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const navigate = useCallback((r) => { if (location.hash.replace('#', '') !== r) location.hash = r; else setRoute(r); }, []);
+  return [route, navigate];
+}
+
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-bg">
+      <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-push via-legs to-pull animate-pulseSoft" />
+      <p className="text-sm text-muted">Loading your training data…</p>
+    </div>
+  );
+}
+
+function AppShell() {
+  const { data } = useData();
+  const [route, navigate] = useHashRoute();
+  const [session, setSession] = useState(null); // { date, type } | null
+
+  useEffect(() => {
+    const splash = document.getElementById('splash');
+    if (splash) { splash.style.opacity = '0'; setTimeout(() => splash.remove(), 400); }
+  }, []);
+
+  if (data === null) return <LoadingScreen />;
+
+  const openSession = (date, type) => setSession({ date, type });
+  const closeSession = () => setSession(null);
+
+  let page = null;
+  if (route === 'dashboard') page = <Dashboard navigate={navigate} openSession={openSession} />;
+  else if (route === 'tracker') page = <WeightTracker />;
+  else if (route === 'coach') page = <OverloadCoachPage />;
+  else if (route === 'history') page = <History openSession={openSession} />;
+  else if (route === 'settings') page = <Settings />;
+
+  return (
+    <React.Fragment>
+      <Layout route={route} navigate={navigate}>{page}</Layout>
+      {session && <WorkoutSessionModal date={session.date} type={session.type} onClose={closeSession} />}
+    </React.Fragment>
+  );
+}
+
+/** Catches render-time errors in the React tree so a bug in one screen shows
+ *  a friendly recoverable message instead of a blank white page. */
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error, info) { console.error('PPL Tracker render error', error, info); }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-6 bg-bg">
+          <div className="max-w-md w-full rounded-xl2 border border-border2 bg-panel p-6 text-center">
+            <h1 className="text-lg font-bold text-ink mb-2">Something went wrong</h1>
+            <p className="text-sm text-muted mb-4">This screen ran into an error. Your saved data is safe in localStorage. Try reloading — if it keeps happening, use Settings → Export to back up your data.</p>
+            <button
+              type="button"
+              onClick={() => location.reload()}
+              className="rounded-lg px-4 py-2 text-sm font-semibold bg-ink text-bg hover:bg-white transition-colors"
+            >
+              Reload Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function App() {
+  return (
+    <ErrorBoundary>
+      <ToastProvider>
+        <ConfirmProvider>
+          <DataProvider>
+            <AppShell />
+          </DataProvider>
+        </ConfirmProvider>
+      </ToastProvider>
+    </ErrorBoundary>
+  );
+}
+
+const rootEl = document.getElementById('root');
+try {
+  ReactDOM.createRoot(rootEl).render(<App />);
+} catch (err) {
+  pplShowFatalError(err);
+}
+</script>
+</body>
+</html>
